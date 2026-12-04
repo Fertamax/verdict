@@ -43,7 +43,7 @@ from tailscout.chart_client import fetch_ohlcv  # noqa: E402
 from tailscout.coingecko_client import ApiError, TailScoutClient  # noqa: E402
 from tailscout.creator_client import CreatorClient  # noqa: E402
 from tailscout.launch_client import LaunchClient  # noqa: E402
-from tailscout.memo import ATTRIBUTION, render_memo  # noqa: E402
+from tailscout.memo import ATTRIBUTION, proof_hash, render_memo  # noqa: E402
 from tailscout.mint_client import MintClient  # noqa: E402
 from tailscout.pumpfun_client import PumpFunClient  # noqa: E402
 from tailscout.rugcheck_client import RugCheckClient  # noqa: E402
@@ -112,6 +112,17 @@ def _score_summary(entry: dict) -> str:
             f"{c['unknown']} unknown of {c['total']} rules")
 
 
+_PROOF_RE = re.compile(r"Proof hash \(SHA-256, hash ready to anchor\): `([0-9a-f]{64})`")
+
+
+def _memo_proof_hash(memo_md: str) -> str:
+    """Hash printed in the memo footer, or recomputed for older memos."""
+    m = _PROOF_RE.search(memo_md or "")
+    if m:
+        return m.group(1)
+    return proof_hash(memo_md or "")
+
+
 def db_store(entry: dict, memo_md: str, source: str = "check") -> str:
     checked_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     with _db_lock, sqlite3.connect(DB_PATH) as conn:
@@ -169,12 +180,17 @@ def db_history(limit: int = 25) -> list[dict]:
     with _db_lock, sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            "SELECT mint, symbol, verdict, score_summary, source, "
+            "SELECT mint, symbol, verdict, score_summary, memo_md, source, "
             "checked_at FROM checks ORDER BY checked_at DESC, id DESC "
             "LIMIT ?",
             (limit,),
         ).fetchall()
-    return [dict(r) for r in rows]
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["proof_hash"] = _memo_proof_hash(d.pop("memo_md", "") or "")
+        out.append(d)
+    return out
 
 
 # ------------------------------------------------------------ engine
@@ -315,6 +331,7 @@ def check_mint(mint: str) -> dict:
             "counts": _counts(entry),
             "entry": entry,
             "memo_md": hit["memo_md"],
+            "proof_hash": _memo_proof_hash(hit["memo_md"]),
             "cached": True,
             "cache_age_seconds": hit["age_seconds"],
             "checked_at": hit["checked_at"],
@@ -332,6 +349,7 @@ def check_mint(mint: str) -> dict:
                 "counts": _counts(entry),
                 "entry": entry,
                 "memo_md": hit["memo_md"],
+            "proof_hash": _memo_proof_hash(hit["memo_md"]),
                 "cached": True,
                 "cache_age_seconds": hit["age_seconds"],
                 "checked_at": hit["checked_at"],
@@ -349,6 +367,7 @@ def check_mint(mint: str) -> dict:
         "counts": _counts(entry),
         "entry": entry,
         "memo_md": memo_md,
+        "proof_hash": _memo_proof_hash(memo_md),
         "cached": False,
         "checked_at": checked_at,
         "attribution": ATTRIBUTION,

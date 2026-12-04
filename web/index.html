@@ -7,6 +7,9 @@
 <meta name="description" content="Verdict screens Solana tokens against 20 fixed, published risk rules and writes a due-diligence memo per token. Every figure carries its source.">
 <link rel="icon" href="/logo.webp">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #000000;
@@ -20,9 +23,9 @@
     --amber: #e8c547;
     --red: #ff5c5c;
     --gray: #8a938e;
-    --serif: Georgia, "Times New Roman", serif;
-    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --grotesk: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --sans: var(--grotesk);
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scroll-behavior: smooth; }
@@ -73,7 +76,7 @@
   }
   .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; color: var(--text); }
   .brand img { width: 34px; height: 34px; border-radius: 8px; display: block; }
-  .brand .name { font-family: var(--serif); font-size: 21px; letter-spacing: .04em; }
+  .brand .name { font-family: var(--grotesk); font-weight: 700; font-size: 21px; letter-spacing: .02em; }
   .brand .tag { font-size: 11px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
   nav.nav-links { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; }
   nav.nav-links a {
@@ -97,8 +100,8 @@
 
   section.panel { max-width: 980px; margin: 0 auto; padding: 44px 22px 56px; }
   .kicker { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--mint); margin-bottom: 10px; }
-  h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(34px, 6vw, 56px); line-height: 1.08; margin-bottom: 14px; }
-  h2 { font-family: var(--serif); font-weight: 400; font-size: clamp(26px, 4vw, 38px); line-height: 1.15; margin-bottom: 12px; }
+  h1 { font-family: var(--grotesk); font-weight: 700; font-size: clamp(34px, 6vw, 56px); line-height: 1.08; letter-spacing: -0.01em; margin-bottom: 14px; }
+  h2 { font-family: var(--grotesk); font-weight: 700; font-size: clamp(26px, 4vw, 38px); line-height: 1.15; letter-spacing: -0.01em; margin-bottom: 12px; }
   h3 { font-size: 15px; font-weight: 600; margin: 22px 0 8px; }
   p.lead { color: var(--muted); font-size: 17px; max-width: 640px; }
   p { color: #d7dcd9; }
@@ -143,12 +146,37 @@
     background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
   }
   .verdict-head { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
-  .verdict-big { font-family: var(--serif); font-size: clamp(40px, 7vw, 64px); line-height: 1; letter-spacing: .02em; }
+  .verdict-big { font-family: var(--grotesk); font-weight: 800; font-size: clamp(40px, 7vw, 64px); line-height: 1; letter-spacing: .01em; }
   .verdict-big.pass { color: var(--mint); }
   .verdict-big.warn { color: var(--amber); }
   .verdict-big.fail { color: var(--red); }
   .verdict-sym { font-size: 22px; color: var(--text); }
-  .counts { color: var(--muted); font-size: 14px; margin-top: 6px; }
+  .counts { color: var(--muted); font-size: 14px; margin-top: 6px; font-family: var(--mono); }
+  .plain-summary { font-size: 16px; color: var(--text); margin-top: 10px; max-width: 640px; }
+  .human-label { font-family: var(--grotesk); font-weight: 700; font-size: 15px; letter-spacing: .02em; margin-top: 4px; }
+  .human-label.pass { color: var(--mint); }
+  .human-label.warn { color: var(--amber); }
+  .human-label.fail { color: var(--red); }
+  .human-label.unknown { color: var(--gray); }
+  .st .human { display: block; font-weight: 400; font-size: 11px; letter-spacing: 0; text-transform: none; color: var(--muted); margin-top: 2px; }
+  .proof-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 16px; padding: 12px 14px; background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 12px; }
+  .proof-row .pk { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .proof-row .ph { font-family: var(--mono); font-size: 12px; word-break: break-all; flex: 1 1 260px; }
+  .proof-row .pn { font-size: 12px; color: var(--muted); flex-basis: 100%; }
+  button.copy-hash { background: transparent; color: var(--mint); border: 1px solid rgba(20,241,149,.4); border-radius: 8px; padding: 7px 14px; font-size: 13px; cursor: pointer; }
+  .chapter { margin-top: 34px; }
+  .chapter:first-of-type { margin-top: 8px; }
+  .chapter .ck { font-family: var(--mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--mint); margin-bottom: 8px; }
+  .flow-box { margin-top: 18px; background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 14px; padding: 18px 12px 8px; }
+  .flow-box svg { width: 100%; height: auto; display: block; }
+  .flow-node { fill: rgba(255,255,255,.04); stroke: rgba(255,255,255,.16); rx: 10; }
+  .flow-node-core { fill: rgba(20,241,149,.10); stroke: rgba(20,241,149,.55); rx: 10; }
+  .flow-text { fill: var(--text); font-family: var(--grotesk); font-size: 13px; font-weight: 600; text-anchor: middle; }
+  .flow-sub { fill: var(--muted); font-family: var(--mono); font-size: 10px; text-anchor: middle; }
+  .flow-path { fill: none; stroke: rgba(20,241,149,.35); stroke-width: 1.4; stroke-dasharray: 5 6; animation: flowDash 1.1s linear infinite; }
+  .flow-dot { fill: var(--mint); }
+  @keyframes flowDash { to { stroke-dashoffset: -11; } }
+  @media (prefers-reduced-motion: reduce) { .flow-path { animation: none; } }
   .badge {
     display: inline-block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
     border: 1px solid var(--line); color: var(--muted); border-radius: 999px; padding: 3px 10px;
@@ -161,13 +189,13 @@
   #priceChart { width: 100%; height: 300px; margin-top: 8px; }
   .chart-empty { padding: 28px 6px; text-align: center; color: var(--muted); font-size: 14px; }
   .figure { background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
-  .figure .k { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-  .figure .v { font-size: 17px; margin-top: 3px; }
+  .figure .k { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-family: var(--mono); }
+  .figure .v { font-size: 17px; margin-top: 3px; font-family: var(--mono); }
   .figure .s { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
   table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13.5px; }
   th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; font-weight: 600; }
+  th { color: var(--muted); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; font-weight: 600; font-family: var(--mono); }
   .st { font-weight: 700; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
   .st.pass { color: var(--mint); }
   .st.warn { color: var(--amber); }
@@ -302,7 +330,7 @@
             <button class="ghost" id="historyBtn" type="button">Refresh history</button>
           </div>
           <table>
-            <thead><tr><th>Token</th><th>Verdict</th><th>Rules</th><th>Checked (UTC)</th></tr></thead>
+            <thead><tr><th>Token</th><th>Verdict</th><th>Rules</th><th>Proof hash</th><th>Checked (UTC)</th></tr></thead>
             <tbody id="historyBody"></tbody>
           </table>
           <p class="small muted" id="historyEmpty" style="margin-top:14px;"></p>
@@ -312,22 +340,79 @@
       <div class="swiper-slide">
         <section class="panel" id="about">
           <div class="kicker">About Verdict</div>
-          <h2>How it works.</h2>
-          <p>Verdict fetches Solana pool and token data, reads the mint account and the pump.fun bonding-curve stage directly from Solana RPC, pulls the RugCheck report for LP lock and holder data, and traces the paying wallet behind each launch. Then it applies 20 fixed rules and writes a memo where every figure carries its source label.</p>
-          <h3>Data sources</h3>
-          <ul class="plain">
-            <li>CoinGecko Onchain API for pools, token info, and prices, with the GeckoTerminal public API as the no-key fallback.</li>
-            <li>RugCheck for LP lock percentage, ex-pool holder concentration, insider networks, and metadata mutability. RugCheck is a third-party indexer; its figures are never presented as CoinGecko data.</li>
-            <li>Solana RPC for mint-account extensions (Token-2022) and the pump.fun BondingCurve complete flag.</li>
-            <li>pumpdata.fun for the paying wallet launch record behind the creator-history rule.</li>
-          </ul>
-          <h3>Honest limits</h3>
-          <ul class="plain">
-            <li>Unknown means unknown. A rule with missing data never counts as a pass.</li>
-            <li>RugCheck insider accounting can exceed 100 percent of supply. Read that as heavy clustering, not a literal share.</li>
-            <li>On the pump.fun bonding curve there is no AMM pool yet, so an LP figure near 100 percent reflects the curve itself, not locked LP.</li>
-            <li>Verdict does not trade, does not move funds, and does not predict price.</li>
-          </ul>
+
+          <div class="chapter">
+            <div class="ck">The problem</div>
+            <h2>New tokens move fast. Traps move faster.</h2>
+            <p>A fresh Solana token can hide an active mint authority, a Token-2022 transfer hook, a creator who already sold, or a launch bundle waiting to dump. Checking all of that by hand takes longer than the token gives you. Verdict does the checking in seconds, the same way every time.</p>
+          </div>
+
+          <div class="chapter">
+            <div class="ck">How Verdict decides</div>
+            <h2>20 fixed rules. Every figure sourced.</h2>
+            <p>Verdict fetches Solana pool and token data, reads the mint account and the pump.fun bonding-curve stage directly from Solana RPC, pulls the RugCheck report for LP lock and holder data, and traces the paying wallet behind each launch. Then it applies 20 fixed rules and writes a memo where every figure carries its source label.</p>
+            <div class="flow-box" aria-label="Data flow diagram">
+              <svg viewBox="0 0 720 340" role="img">
+                <defs>
+                  <path id="fp1" d="M150 46 C 300 46, 330 140, 330 158" />
+                  <path id="fp2" d="M150 112 C 280 112, 330 148, 330 162" />
+                  <path id="fp3" d="M150 178 C 260 178, 330 170, 330 170" />
+                  <path id="fp4" d="M150 244 C 280 244, 330 192, 330 178" />
+                  <path id="fp5" d="M150 310 C 300 310, 330 200, 330 182" />
+                  <path id="fo1" d="M390 162 C 470 150, 520 90, 570 74" />
+                  <path id="fo2" d="M390 170 C 480 170, 520 170, 570 170" />
+                  <path id="fo3" d="M390 178 C 470 190, 520 250, 570 266" />
+                </defs>
+                <use href="#fp1" class="flow-path"/><use href="#fp2" class="flow-path"/>
+                <use href="#fp3" class="flow-path"/><use href="#fp4" class="flow-path"/>
+                <use href="#fp5" class="flow-path"/>
+                <use href="#fo1" class="flow-path"/><use href="#fo2" class="flow-path"/><use href="#fo3" class="flow-path"/>
+                <circle class="flow-dot" r="3.2"><animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#fp1"/></animateMotion></circle>
+                <circle class="flow-dot" r="3.2"><animateMotion dur="3.1s" begin="0.7s" repeatCount="indefinite"><mpath href="#fp3"/></animateMotion></circle>
+                <circle class="flow-dot" r="3.2"><animateMotion dur="2.8s" begin="1.3s" repeatCount="indefinite"><mpath href="#fp5"/></animateMotion></circle>
+                <circle class="flow-dot" r="3.2"><animateMotion dur="2.4s" begin="0.4s" repeatCount="indefinite"><mpath href="#fo1"/></animateMotion></circle>
+                <circle class="flow-dot" r="3.2"><animateMotion dur="2.9s" begin="1.1s" repeatCount="indefinite"><mpath href="#fo3"/></animateMotion></circle>
+                <rect class="flow-node" x="20" y="24" width="130" height="44"/>
+                <text class="flow-text" x="85" y="44">CoinGecko</text><text class="flow-sub" x="85" y="59">pools, prices</text>
+                <rect class="flow-node" x="20" y="90" width="130" height="44"/>
+                <text class="flow-text" x="85" y="110">GeckoTerminal</text><text class="flow-sub" x="85" y="125">public fallback</text>
+                <rect class="flow-node" x="20" y="156" width="130" height="44"/>
+                <text class="flow-text" x="85" y="176">RugCheck</text><text class="flow-sub" x="85" y="191">LP lock, holders</text>
+                <rect class="flow-node" x="20" y="222" width="130" height="44"/>
+                <text class="flow-text" x="85" y="242">Solana RPC</text><text class="flow-sub" x="85" y="257">mint, curve stage</text>
+                <rect class="flow-node" x="20" y="288" width="130" height="44"/>
+                <text class="flow-text" x="85" y="308">pumpdata.fun</text><text class="flow-sub" x="85" y="323">launch record</text>
+                <rect class="flow-node-core" x="310" y="138" width="110" height="64"/>
+                <text class="flow-text" x="365" y="166">20 fixed rules</text><text class="flow-sub" x="365" y="183">no hidden score</text>
+                <rect class="flow-node" x="570" y="52" width="130" height="44"/>
+                <text class="flow-text" x="635" y="72">Verdict</text><text class="flow-sub" x="635" y="87">pass, warn, fail</text>
+                <rect class="flow-node" x="570" y="148" width="130" height="44"/>
+                <text class="flow-text" x="635" y="168">Memo</text><text class="flow-sub" x="635" y="183">sourced figures</text>
+                <rect class="flow-node" x="570" y="244" width="130" height="44"/>
+                <text class="flow-text" x="635" y="264">Daily brief</text><text class="flow-sub" x="635" y="279">scout summary</text>
+              </svg>
+            </div>
+            <h3>Data sources</h3>
+            <ul class="plain">
+              <li>CoinGecko Onchain API for pools, token info, and prices, with the GeckoTerminal public API as the no-key fallback.</li>
+              <li>RugCheck for LP lock percentage, ex-pool holder concentration, insider networks, and metadata mutability. RugCheck is a third-party indexer; its figures are never presented as CoinGecko data.</li>
+              <li>Solana RPC for mint-account extensions (Token-2022) and the pump.fun BondingCurve complete flag.</li>
+              <li>pumpdata.fun for the paying wallet launch record behind the creator-history rule.</li>
+            </ul>
+          </div>
+
+          <div class="chapter">
+            <div class="ck">Honest limits</div>
+            <h2>What Verdict cannot tell you.</h2>
+            <ul class="plain">
+              <li>Unknown means unknown. A rule with missing data never counts as a pass.</li>
+              <li>RugCheck insider accounting can exceed 100 percent of supply. Read that as heavy clustering, not a literal share.</li>
+              <li>On the pump.fun bonding curve there is no AMM pool yet, so an LP figure near 100 percent reflects the curve itself, not locked LP.</li>
+              <li>Each memo carries a SHA-256 proof hash of its own text. The hash is ready to anchor on Solana through the memo program, but Verdict does not send that transaction. Nothing here is claimed to be on-chain until someone anchors it.</li>
+              <li>Verdict does not trade, does not move funds, and does not predict price.</li>
+            </ul>
+          </div>
+
           <p style="margin-top:20px;">Data provided by CoinGecko / GeckoTerminal; LP-lock and holder data by RugCheck; bonding-curve stage and mint extensions by Solana RPC; creator history by pumpdata.fun / Solana RPC.</p>
           <p class="muted" style="margin-top:8px;">Not financial advice. A pass filters common traps only; it is not a safety guarantee.</p>
         </section>
@@ -409,6 +494,18 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&":"
   });
 })();
 
+/* ---------- Flow diagram: pause when hidden or reduced motion ---------- */
+(function flowPause() {
+  const svg = document.querySelector(".flow-box svg");
+  if (!svg) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced && svg.pauseAnimations) { svg.pauseAnimations(); return; }
+  document.addEventListener("visibilitychange", () => {
+    if (!svg.pauseAnimations) return;
+    if (document.hidden) svg.pauseAnimations(); else svg.unpauseAnimations();
+  });
+})();
+
 /* ---------- Source labels (mirror tailscout/memo.py) ---------- */
 const RULE_SOURCE = {
   mint_authority: "token_info", freeze_authority: "token_info",
@@ -459,6 +556,14 @@ function poolAgeH(entry) {
 }
 
 /* ---------- Check panel ---------- */
+const HUMAN_LABEL = { pass: "Looks fine", warn: "Be careful", fail: "High risk", unknown: "Unknown" };
+function plainSummary(verdict, c) {
+  const total = c.total ?? 0, fail = c.fail ?? 0, warn = c.warn ?? 0, unk = c.unknown ?? 0;
+  if (verdict === "fail") return fail + " of " + total + " checks failed. The failures are listed below, with the figure and the source for each one.";
+  if (verdict === "warn") return "No check failed, but " + warn + " raised a warning" + (unk ? " and " + unk + " could not be checked" : "") + ". Read the warnings below before trusting this token.";
+  if (verdict === "pass") return "All " + total + " checks passed" + (unk ? ", except " + unk + " that could not be checked" : "") + ". That filters common traps only. It is not a safety guarantee.";
+  return "Not enough data for a clear verdict. " + unk + " of " + total + " checks could not be run.";
+}
 function renderVerdict(data) {
   const e = data.entry || {};
   const rc = e.rugcheck || {};
@@ -509,7 +614,7 @@ function renderVerdict(data) {
 
   const rulesRows = (e.rules || []).map((r) =>
     "<tr><td class='mono'>" + esc(r.rule) + "</td>" +
-    "<td class='st " + esc(r.status) + "'>" + esc(r.status) + "</td>" +
+    "<td class='st " + esc(r.status) + "'>" + esc(r.status) + "<span class='human'>" + esc(HUMAN_LABEL[r.status] || "") + "</span></td>" +
     "<td>" + esc(r.reason) + "</td>" +
     "<td class='src'>" + esc(srcLabel(sources, RULE_SOURCE[r.rule] || "")) + "</td></tr>"
   ).join("");
@@ -521,10 +626,12 @@ function renderVerdict(data) {
   $("checkResult").innerHTML =
     "<div class='verdict-card'>" +
       "<div class='verdict-head'>" +
-        "<div class='verdict-big " + esc(verdict) + "'>" + esc(verdict.toUpperCase()) + "</div>" +
+        "<div><div class='verdict-big " + esc(verdict) + "'>" + esc(verdict.toUpperCase()) + "</div>" +
+        "<div class='human-label " + esc(verdict) + "'>" + esc(HUMAN_LABEL[verdict] || "") + "</div></div>" +
         "<div><div class='verdict-sym'>" + esc(sym) + cachedBadge + "</div>" +
         "<div class='mono muted'>" + esc(data.mint) + "</div></div>" +
       "</div>" +
+      "<p class='plain-summary'>" + esc(plainSummary(verdict, c)) + "</p>" +
       "<div class='counts'>" + (c.pass ?? 0) + " pass, " + (c.warn ?? 0) + " warn, " + (c.fail ?? 0) + " fail, " + (c.unknown ?? 0) + " unknown of " + (c.total ?? 0) + " rules, checked " + esc(data.checked_at || "") + "</div>" +
       "<div class='figures'>" + figures.map((f) =>
         "<div class='figure'><div class='k'>" + esc(f[0]) + "</div><div class='v'>" + esc(f[1]) + "</div><div class='s'>" + esc(f[2]) + "</div></div>"
@@ -533,6 +640,10 @@ function renderVerdict(data) {
       "<span class='chart-note' id='chartNote'>Loading chart...</span></div>" +
       "<div id='priceChart'></div></div>" +
       "<table><thead><tr><th>Rule</th><th>Status</th><th>Detail</th><th>Source</th></tr></thead><tbody>" + rulesRows + "</tbody></table>" +
+      (data.proof_hash ? "<div class='proof-row'><span class='pk'>Proof hash</span>" +
+        "<span class='ph'>" + esc(data.proof_hash) + "</span>" +
+        "<button class='copy-hash' type='button' data-hash='" + esc(data.proof_hash) + "'>Copy</button>" +
+        "<span class='pn'>SHA-256 of the memo below. Hash ready to anchor on Solana through the memo program. Verdict does not send that transaction, so this hash is not on-chain yet.</span></div>" : "") +
       "<details class='memo'><summary>Full due-diligence memo (markdown)</summary><pre>" + esc(data.memo_md || "") + "</pre></details>" +
       "<p class='small muted' style='margin-top:14px;'>" + esc(data.attribution || "") + "</p>" +
     "</div>";
@@ -649,7 +760,7 @@ async function loadTrending() {
       const sym = e.symbol || e.pool_name || String(e.token || "").slice(0, 8);
       const why = firstReason(e, e.verdict === "fail" ? ["fail"] : ["warn", "unknown", "pass"]);
       return "<button class='tcard' type='button' data-mint='" + esc(e.token) + "'>" +
-        "<span class='sym'>" + esc(sym) + "</span><span class='pill " + esc(e.verdict) + "'>" + esc(e.verdict) + "</span>" +
+        "<span class='sym'>" + esc(sym) + "</span><span class='pill " + esc(e.verdict) + "'>" + esc(e.verdict) + " · " + esc(HUMAN_LABEL[e.verdict] || "") + "</span>" +
         "<div class='mono muted' style='margin-top:4px;'>" + esc(e.token) + "</div>" +
         "<div class='why'>" + esc(why) + "</div></button>";
     }).join("");
@@ -684,6 +795,7 @@ async function loadHistory() {
       "<td><strong>" + esc(r.symbol || "?") + "</strong><br><span class='mono muted'>" + esc(r.mint) + "</span></td>" +
       "<td class='st " + esc(r.verdict) + "'>" + esc(r.verdict) + "</td>" +
       "<td>" + esc(r.score_summary || "") + "</td>" +
+      "<td class='mono muted'>" + esc(r.proof_hash ? r.proof_hash.slice(0, 12) + "..." : "unknown") + "</td>" +
       "<td class='src'>" + esc(r.checked_at) + "</td></tr>"
     ).join("");
     empty.textContent = rows.length ? "" : "No checks stored yet. Run a check and it will appear here.";
@@ -824,6 +936,15 @@ if (typeof Swiper !== "undefined" && $("slideDeck")) {
     if (el) spy.observe(el);
   });
 }
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".copy-hash");
+  if (!b) return;
+  const done = () => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1600); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(b.dataset.hash).then(done).catch(() => { b.textContent = "Copy failed"; });
+  } else { b.textContent = "Copy unavailable"; }
+});
 
 /* Motion spring micro-interactions on buttons */
 if (window.Motion && Motion.animate) {

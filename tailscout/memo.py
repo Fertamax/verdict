@@ -21,6 +21,18 @@ Honest caveats baked in:
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hashlib
+
+def proof_hash(text: str) -> str:
+    """SHA-256 hex digest of a memo or brief body.
+
+    The hash covers the document without its own hash line, so anyone
+    holding the same document can recompute it. It is ready to anchor
+    on Solana through the memo program, but Verdict does not send that
+    transaction itself.
+    """
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
 
 ATTRIBUTION = ("Data provided by CoinGecko / GeckoTerminal; "
                "LP-lock and holder data by RugCheck; "
@@ -278,6 +290,9 @@ def render_memo(entry: dict, now: datetime | None = None) -> str:
     lines += ["", "## Caveats", ""]
     lines += [f"- {c}" for c in _caveats(entry, now)]
     lines += ["", f"_{ATTRIBUTION}._", ""]
+    body = "\n".join(lines)
+    lines.append(f"Proof hash (SHA-256, hash ready to anchor): `{proof_hash(body)}`")
+    lines.append("")
     return "\n".join(lines)
 
 

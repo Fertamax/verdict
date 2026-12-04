@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .memo import ATTRIBUTION
+from .memo import ATTRIBUTION, proof_hash
 
 _ORDER = {"pass": 0, "warn": 1, "fail": 2}
 
@@ -77,6 +77,8 @@ def build_brief(results: list[dict], now: datetime | None = None,
     else:
         md.append("- none")
     md += ["", f"_{ATTRIBUTION}. Generated {stamp}._", ""]
+    md.append(f"Proof hash (SHA-256, hash ready to anchor): `{proof_hash(chr(10).join(md))}`")
+    md.append("")
 
     txt = [
         f"Verdict brief {now.strftime('%Y-%m-%d')} ({source})",
@@ -97,6 +99,8 @@ def build_brief(results: list[dict], now: datetime | None = None,
     else:
         txt.append("- none")
     txt += ["", f"{ATTRIBUTION}. {stamp}.", ""]
+    txt.append(f"Proof hash (SHA-256, hash ready to anchor): {proof_hash(chr(10).join(txt))}")
+    txt.append("")
     return "\n".join(md), "\n".join(txt)
 
 

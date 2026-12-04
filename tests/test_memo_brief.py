@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timezone
 
 from tailscout.brief import build_brief
-from tailscout.memo import memo_filename, render_memo
+from tailscout.memo import memo_filename, proof_hash, render_memo
 
 NOW = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
 
@@ -75,6 +75,20 @@ class TestMemo(unittest.TestCase):
         md = render_memo(e, now=NOW)
         self.assertIn("Open gaps", md)
         self.assertIn("dev_holding", md)
+
+    def test_proof_hash_is_deterministic_and_verifiable(self):
+        md1 = render_memo(entry(), now=NOW)
+        md2 = render_memo(entry(), now=NOW)
+        self.assertEqual(md1, md2)
+        marker = "Proof hash (SHA-256, hash ready to anchor): `"
+        self.assertIn(marker, md1)
+        digest = md1.split(marker)[1].split("`")[0]
+        self.assertEqual(len(digest), 64)
+        body = md1.split(marker)[0].rstrip("\n")
+        self.assertEqual(proof_hash(body + "\n"), digest)
+        md3 = render_memo(entry(verdict="fail"), now=NOW)
+        digest3 = md3.split(marker)[1].split("`")[0]
+        self.assertNotEqual(digest, digest3)
 
     def test_memo_filename(self):
         self.assertEqual(memo_filename(entry()), "memo_TEST_MintAddr.md")

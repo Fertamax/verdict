@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 20-rule engine, with 165
+brief, and a web app all run on the same 20-rule engine, with 170
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 2026-12-15). Not submitted yet.
 
@@ -289,6 +289,23 @@ BondingCurve account for curve stage and of each mint account for
 Token-2022 extensions (above). This satisfies the
 track's Solana requirement through the onchain-data branch. No wallet
 signing anywhere.
+
+## Proof hash (ready to anchor)
+
+Every memo and every daily brief ends with a SHA-256 proof hash of its
+own text. The hash covers the document without its hash line, so anyone
+holding the same document can recompute it and check that nothing was
+changed after the fact. The web app shows the same hash on the Check
+panel, with a copy button, and a short form in History.
+
+The hash is ready to anchor on Solana through the SPL Memo program
+(`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`): send a transaction
+whose memo instruction carries the hash, and the hash becomes a public
+timestamped record that the memo existed at that slot. Verdict does
+not send that transaction itself. Anchoring needs a funded wallet and
+costs a small network fee, so it stays a manual step for whoever
+publishes a brief. Until someone anchors a hash, nothing in Verdict
+is claimed to be on-chain.
 
 ## What is new here (vs prior work)
 
