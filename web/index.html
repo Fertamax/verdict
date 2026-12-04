@@ -190,7 +190,7 @@
   .chart-empty { padding: 28px 6px; text-align: center; color: var(--muted); font-size: 14px; }
   .figure { background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   .figure .k { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-family: var(--mono); }
-  .figure .v { font-size: 17px; margin-top: 3px; font-family: var(--mono); }
+  .figure .v { font-size: 17px; margin-top: 3px; font-family: var(--mono); overflow-wrap: anywhere; }
   .figure .s { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
   table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13.5px; }
@@ -238,10 +238,55 @@
     color: var(--muted); font-size: 12.5px; padding: 8px 22px 30px;
   }
   @media (max-width: 640px) {
-    header { padding: 10px 14px; }
+    /* Header: brand on row 1, nav as one clean scrollable row below */
+    header { padding: 10px 14px; flex-wrap: wrap; gap: 8px 14px; }
     .brand .tag { display: none; }
-    section.panel { padding: 32px 16px 44px; }
+    nav.nav-links {
+      order: 3; flex-basis: 100%; margin-left: 0;
+      flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px;
+      scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    }
+    nav.nav-links::-webkit-scrollbar { display: none; }
+    nav.nav-links a { white-space: nowrap; padding: 6px 11px; font-size: 13.5px; }
+
+    /* Panels + cards: consistent padding, no squeeze */
+    section.panel { padding: 28px 16px 40px; }
+    .check-box, .verdict-card { padding: 18px 16px; }
+
+    /* Check form stacks full-width (basis override avoids tall input) */
+    .check-row { flex-direction: column; }
+    .check-row input { flex: none; width: 100%; }
+    .check-row button.primary { width: 100%; }
+
+    /* Verdict head stacks: big verdict, label, symbol, mint */
+    .verdict-head { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .verdict-big { font-size: clamp(34px, 11vw, 48px); }
+    .verdict-sym { font-size: 19px; }
+    .figures { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    #priceChart { height: 220px; }
+    .proof-row .ph { flex-basis: 100%; }
+
+    /* Rule tables scroll sideways instead of overflowing the panel */
+    table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; font-size: 13px; }
+    th, td { padding: 8px; }
     td.src { white-space: normal; }
+    .rule-note { font-size: 12.5px; }
+    .figure .v { font-size: 13px; }
+
+    /* Check-panel rule rows stack: name + status badge on one line,
+       detail + note full width below, source last */
+    .rules-table { overflow-x: visible; }
+    .rules-table thead { display: none; }
+    .rules-table tbody { display: block; }
+    .rules-table tr {
+      display: grid; grid-template-columns: 1fr auto; column-gap: 10px;
+      align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--line);
+    }
+    .rules-table td { display: block; border-bottom: 0; padding: 0; }
+    .rules-table td:nth-child(3) { grid-column: 1 / -1; margin-top: 6px; }
+    .rules-table td:nth-child(4) { grid-column: 1 / -1; margin-top: 4px; }
+
+    .cards { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -640,7 +685,7 @@ function renderVerdict(data) {
       "<div class='chart-box'><div class='chart-head'><span class='chart-title'>Price, hourly</span>" +
       "<span class='chart-note' id='chartNote'>Loading chart...</span></div>" +
       "<div id='priceChart'></div></div>" +
-      "<table><thead><tr><th>Rule</th><th>Status</th><th>Detail</th><th>Source</th></tr></thead><tbody>" + rulesRows + "</tbody></table>" +
+      "<table class='rules-table'><thead><tr><th>Rule</th><th>Status</th><th>Detail</th><th>Source</th></tr></thead><tbody>" + rulesRows + "</tbody></table>" +
       (data.proof_hash ? "<div class='proof-row'><span class='pk'>Proof hash</span>" +
         "<span class='ph'>" + esc(data.proof_hash) + "</span>" +
         "<button class='copy-hash' type='button' data-hash='" + esc(data.proof_hash) + "'>Copy</button>" +
