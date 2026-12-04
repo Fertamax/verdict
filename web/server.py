@@ -50,6 +50,7 @@ from tailscout.rugcheck_client import RugCheckClient  # noqa: E402
 from tailscout.rules import evaluate  # noqa: E402
 
 DB_PATH = WEB_DIR / "verdict.db"
+SEED_PATH = ROOT / "sample_output" / "web_2026-12-04" / "history.json"
 CACHE_SECONDS = 15 * 60
 TRENDING_CACHE_SECONDS = 5 * 60
 CHART_CACHE_SECONDS = 5 * 60
@@ -93,6 +94,50 @@ def db_init() -> None:
             "CREATE INDEX IF NOT EXISTS idx_checks_mint_time "
             "ON checks (mint, checked_at DESC)"
         )
+    db_seed_if_empty()
+
+
+def db_seed_if_empty(seed_path: Path | None = None) -> int:
+    """Seed an empty checks table with real past checks.
+
+    Free hosts with an ephemeral filesystem (Render free tier) wipe
+    verdict.db on every wake or redeploy. Seeding from the saved
+    2026-12-04 live-run history keeps the History panel useful from
+    the first request. Seeded rows are labeled source="seed"; live
+    checks keep their own source labels. Returns rows inserted.
+    Never raises: a missing or malformed seed file just skips.
+    """
+    path = seed_path or SEED_PATH
+    try:
+        with _db_lock, sqlite3.connect(DB_PATH) as conn:
+            count = conn.execute("SELECT COUNT(*) FROM checks").fetchone()[0]
+            if count:
+                return 0
+            data = json.loads(path.read_text(encoding="utf-8"))
+            rows = data.get("checks") or []
+            inserted = 0
+            for r in rows:
+                if not r.get("mint") or not r.get("checked_at"):
+                    continue
+                conn.execute(
+                    "INSERT INTO checks (mint, symbol, verdict, "
+                    "score_summary, memo_md, entry_json, source, "
+                    "checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        r["mint"],
+                        r.get("symbol"),
+                        r.get("verdict"),
+                        r.get("score_summary"),
+                        "",
+                        "{}",
+                        "seed",
+                        r["checked_at"],
+                    ),
+                )
+                inserted += 1
+            return inserted
+    except (OSError, ValueError, sqlite3.Error):
+        return 0
 
 
 def _counts(entry: dict) -> dict:

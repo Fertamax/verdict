@@ -705,6 +705,9 @@ async function runCheck(mint) {
   btn.disabled = true;
   status.className = "status-line";
   status.textContent = "Running 20 rules against live data. This can take up to a minute.";
+  const wakeTimer = setTimeout(() => {
+    status.textContent = "Server is waking up, first check can take a minute.";
+  }, 5000);
   try {
     const res = await fetch("/api/check?mint=" + encodeURIComponent(mint));
     const data = await res.json();
@@ -719,6 +722,7 @@ async function runCheck(mint) {
     status.className = "status-line error";
     status.textContent = "Check failed: " + err.message;
   } finally {
+    clearTimeout(wakeTimer);
     btn.disabled = false;
   }
 }

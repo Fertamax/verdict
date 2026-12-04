@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 20-rule engine, with 170
+brief, and a web app all run on the same 20-rule engine, with 175
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 2026-12-15). Not submitted yet.
 
@@ -105,6 +105,12 @@ cp .env.example .env
 client also reads `COINGECKO_API_KEY` and `COINGECKO_PLAN` from the
 real environment, which always takes precedence over `.env`. With no
 key set, Verdict falls back to the GeckoTerminal public API.
+
+On Render, set the same two names in the service dashboard under
+Environment: `COINGECKO_API_KEY` (your key) and `COINGECKO_PLAN`
+(`pro` for Pro or Analyst keys, `demo` otherwise). Paste the key
+into the Render dashboard only, never into chat, code, or this repo.
+The hosted service runs keyless until those variables are set.
 
 The key value is never printed, logged, or written into any output
 file. Keep it in `.env` or the environment only.
@@ -369,8 +375,23 @@ python3 web/server.py        # or: ./web/run.sh
   pointer-events none, `prefers-reduced-motion` respected).
   Panels: Check (paste a mint, get the verdict card, key figures,
   rule table, and full memo), Trending (live scout cards), Rules
-  (the 18 published rules), History (SQLite-backed recent checks),
+  (the 20 published rules), History (SQLite-backed recent checks),
   About (methodology, attribution, honest limits).
+- Live preview (Render free tier): <!-- TODO after deploy: replace
+  with the real URL --> `https://<verdict-service>.onrender.com`.
+  The free tier sleeps after 15 minutes idle and takes about a
+  minute to wake; the Check panel says so when the first request
+  is slow. An external ping to `/api/health` every 10 minutes
+  keeps the service awake (750 free hours per month covers a
+  month of uptime; sleeping time does not consume quota). The
+  ping is documented here only and is enabled after deploy, once
+  the URL exists.
+- History on ephemeral hosts: the free tier wipes `verdict.db` on
+  wake and redeploy, so on boot an empty checks table is seeded
+  from the saved 2026-12-04 live-run history in
+  `sample_output/web_2026-12-04/history.json`. Seeded rows are
+  labeled `seed` in the source column; checks made after boot are
+  stored normally for the rest of the session.
 - Sample API output from the 2026-12-04 live test (BONK check,
   fresh pump.fun check, trending, history) is saved under
   `sample_output/web_2026-12-04/`. Screenshots are still TODO:
@@ -432,6 +453,17 @@ Still uncovered, in roadmap order:
   volume.
 - Per-creator confirmed-rug flags: no live source exposes them yet,
   so the creator_history rug branch stays dormant until one does.
+
+Hosting limits (live preview on Render free tier): the service
+sleeps after 15 minutes idle and the first request after sleep
+takes about a minute; check history is per session because the
+filesystem is ephemeral, with the boot seed above keeping the
+History panel populated; and the hosted service runs keyless on
+the GeckoTerminal public API unless `COINGECKO_API_KEY` and
+`COINGECKO_PLAN` are set in the Render dashboard, in which case
+the same checks run on CoinGecko data. Keyless and keyed modes
+run the identical 20 rules; only the pool and token-info source
+changes, and every figure keeps its source label either way.
 
 A green result filters common traps only. It is not a safety
 guarantee and not financial advice.
