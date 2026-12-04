@@ -1,1 +1,205 @@
-{"checks": [{"mint": "HZaqG2tQp82rWueMWVAAvsVdHZh1GUXzbKFqBAdLpump", "symbol": "q/acc", "verdict": "fail", "score_summary": "16 pass, 2 warn, 2 fail, 0 unknown of 20 rules", "source": "trending", "checked_at": "2026-12-04 10:48:13 UTC"}, {"mint": "9D45aLoVt6eVoRq7119kKp28Msg7AQh8E7T7VRZJpump", "symbol": "QEPE", "verdict": "fail", "score_summary": "16 pass, 1 warn, 2 fail, 1 unknown of 20 rules", "source": "trending", "checked_at": "2026-12-04 10:48:09 UTC"}, {"mint": "7K52aYQW9rWGjwZmQ7o2d1P6E7bji6hSMsqaLy5EcxLh", "symbol": "PQC", "verdict": "warn", "score_summary": "14 pass, 4 warn, 0 fail, 2 unknown of 20 rules", "source": "trending", "checked_at": "2026-12-04 10:48:05 UTC"}, {"mint": "8TiMkgvsrat9tM2esko8zVTt99LZLpefUM4SnZaziXaQ", "symbol": "QI", "verdict": "fail", "score_summary": "13 pass, 4 warn, 1 fail, 2 unknown of 20 rules", "source": "trending", "checked_at": "2026-12-04 10:48:01 UTC"}, {"mint": "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq", "symbol": "BB84", "verdict": "fail", "score_summary": "14 pass, 1 warn, 1 fail, 4 unknown of 20 rules", "source": "trending", "checked_at": "2026-12-04 10:47:56 UTC"}, {"mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "symbol": "Bonk", "verdict": "fail", "score_summary": "11 pass, 2 warn, 3 fail, 4 unknown of 20 rules", "source": "check", "checked_at": "2026-12-04 10:43:55 UTC"}, {"mint": "9D45aLoVt6eVoRq7119kKp28Msg7AQh8E7T7VRZJpump", "symbol": "QEPE", "verdict": "fail", "score_summary": "16 pass, 1 warn, 2 fail, 1 unknown of 20 rules", "source": "check", "checked_at": "2026-12-04 10:43:49 UTC"}, {"mint": "HZaqG2tQp82rWueMWVAAvsVdHZh1GUXzbKFqBAdLpump", "symbol": "q/acc", "verdict": "fail", "score_summary": "15 pass, 2 warn, 1 fail, 0 unknown of 18 rules", "source": "trending", "checked_at": "2026-12-04 10:10:00 UTC"}, {"mint": "9D45aLoVt6eVoRq7119kKp28Msg7AQh8E7T7VRZJpump", "symbol": "QEPE", "verdict": "fail", "score_summary": "15 pass, 1 warn, 1 fail, 1 unknown of 18 rules", "source": "trending", "checked_at": "2026-12-04 10:09:58 UTC"}, {"mint": "7K52aYQW9rWGjwZmQ7o2d1P6E7bji6hSMsqaLy5EcxLh", "symbol": "PQC", "verdict": "warn", "score_summary": "13 pass, 4 warn, 0 fail, 1 unknown of 18 rules", "source": "trending", "checked_at": "2026-12-04 10:09:55 UTC"}, {"mint": "8TiMkgvsrat9tM2esko8zVTt99LZLpefUM4SnZaziXaQ", "symbol": "QI", "verdict": "fail", "score_summary": "12 pass, 4 warn, 1 fail, 1 unknown of 18 rules", "source": "trending", "checked_at": "2026-12-04 10:09:53 UTC"}, {"mint": "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq", "symbol": "BB84", "verdict": "fail", "score_summary": "14 pass, 1 warn, 1 fail, 2 unknown of 18 rules", "source": "trending", "checked_at": "2026-12-04 10:09:51 UTC"}, {"mint": "HZaqG2tQp82rWueMWVAAvsVdHZh1GUXzbKFqBAdLpump", "symbol": "q/acc", "verdict": "fail", "score_summary": "15 pass, 2 warn, 1 fail, 0 unknown of 18 rules", "source": "trending", "checked_at": "2026-12-04 10:09:49 UTC"}, {"mint": "9D45aLoVt6eVoRq7119kKp28Msg7AQh8E7T7VRZJpump", "symbol": "QEPE", "verdict": "fail", "score_summary": "15 pass, 1 warn, 1 fail, 1 unknown of 18 rules", "source": "trending", "checked_at": "2026-12-04 10:09:45 UTC"}, {"mint": "7K52aYQW9rWGjwZmQ7o2d1P6E7bji6hSMsqaLy5EcxLh", "symbol": "PQC", "verdict": "warn", "score_summary": "13 pass, 4 warn, 0 fail, 1 unknown of 18 rules", "source": "trending", "checked_at": "2026-12-04 10:09:42 UTC"}, {"mint": "8TiMkgvsrat9tM2esko8zVTt99LZLpefUM4SnZaziXaQ", "symbol": "QI", "verdict": "fail", "score_summary": "12 pass, 4 warn, 1 fail, 1 unknown of 18 rules", "source": "trending", "checked_at": "2026-12-04 10:09:38 UTC"}, {"mint": "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq", "symbol": "BB84", "verdict": "fail", "score_summary": "14 pass, 1 warn, 1 fail, 2 unknown of 18 rules", "source": "trending", "checked_at": "2026-12-04 10:09:35 UTC"}, {"mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "symbol": "Bonk", "verdict": "fail", "score_summary": "11 pass, 2 warn, 3 fail, 2 unknown of 18 rules", "source": "check", "checked_at": "2026-12-04 10:04:27 UTC"}, {"mint": "9D45aLoVt6eVoRq7119kKp28Msg7AQh8E7T7VRZJpump", "symbol": "QEPE", "verdict": "fail", "score_summary": "15 pass, 1 warn, 1 fail, 1 unknown of 18 rules", "source": "trending", "checked_at": "2026-12-04 09:35:17 UTC"}, {"mint": "HZaqG2tQp82rWueMWVAAvsVdHZh1GUXzbKFqBAdLpump", "symbol": "q/acc", "verdict": "fail", "score_summary": "15 pass, 2 warn, 1 fail, 0 unknown of 18 rules", "source": "trending", "checked_at": "2026-12-04 09:35:15 UTC"}, {"mint": "7K52aYQW9rWGjwZmQ7o2d1P6E7bji6hSMsqaLy5EcxLh", "symbol": "PQC", "verdict": "warn", "score_summary": "13 pass, 4 warn, 0 fail, 1 unknown of 18 rules", "source": "trending", "checked_at": "2026-12-04 09:35:12 UTC"}, {"mint": "8TiMkgvsrat9tM2esko8zVTt99LZLpefUM4SnZaziXaQ", "symbol": "QI", "verdict": "fail", "score_summary": "12 pass, 4 warn, 1 fail, 1 unknown of 18 rules", "source": "trending", "checked_at": "2026-12-04 09:35:09 UTC"}, {"mint": "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq", "symbol": "BB84", "verdict": "fail", "score_summary": "14 pass, 1 warn, 1 fail, 2 unknown of 18 rules", "source": "trending", "checked_at": "2026-12-04 09:35:05 UTC"}, {"mint": "5ALpEgZ1aUWDo3WcdDLzzCcnhrZPWdNcxsAQwv2spump", "symbol": "groyper", "verdict": "fail", "score_summary": "12 pass, 2 warn, 2 fail, 2 unknown of 18 rules", "source": "check", "checked_at": "2026-12-04 09:34:56 UTC"}, {"mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "symbol": "Bonk", "verdict": "fail", "score_summary": "11 pass, 2 warn, 3 fail, 2 unknown of 18 rules", "source": "check", "checked_at": "2026-12-04 09:34:45 UTC"}], "attribution": "Data provided by CoinGecko / GeckoTerminal; LP-lock and holder data by RugCheck; bonding-curve stage and mint extensions by Solana RPC; creator history by pumpdata.fun / Solana RPC"}
+{
+ "checks": [
+  {
+   "mint": "HZaqG2tQp82rWueMWVAAvsVdHZh1GUXzbKFqBAdLpump",
+   "symbol": "q/acc",
+   "verdict": "fail",
+   "score_summary": "16 pass, 2 warn, 2 fail, 0 unknown of 20 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 10:48:13 UTC"
+  },
+  {
+   "mint": "9D45aLoVt6eVoRq7119kKp28Msg7AQh8E7T7VRZJpump",
+   "symbol": "QEPE",
+   "verdict": "fail",
+   "score_summary": "16 pass, 1 warn, 2 fail, 1 unknown of 20 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 10:48:09 UTC"
+  },
+  {
+   "mint": "7K52aYQW9rWGjwZmQ7o2d1P6E7bji6hSMsqaLy5EcxLh",
+   "symbol": "PQC",
+   "verdict": "warn",
+   "score_summary": "14 pass, 4 warn, 0 fail, 2 unknown of 20 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 10:48:05 UTC"
+  },
+  {
+   "mint": "8TiMkgvsrat9tM2esko8zVTt99LZLpefUM4SnZaziXaQ",
+   "symbol": "QI",
+   "verdict": "fail",
+   "score_summary": "13 pass, 4 warn, 1 fail, 2 unknown of 20 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 10:48:01 UTC"
+  },
+  {
+   "mint": "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq",
+   "symbol": "BB84",
+   "verdict": "fail",
+   "score_summary": "14 pass, 1 warn, 1 fail, 4 unknown of 20 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 10:47:56 UTC"
+  },
+  {
+   "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+   "symbol": "Bonk",
+   "verdict": "fail",
+   "score_summary": "11 pass, 2 warn, 3 fail, 4 unknown of 20 rules",
+   "source": "check",
+   "checked_at": "2026-12-04 10:43:55 UTC"
+  },
+  {
+   "mint": "9D45aLoVt6eVoRq7119kKp28Msg7AQh8E7T7VRZJpump",
+   "symbol": "QEPE",
+   "verdict": "fail",
+   "score_summary": "16 pass, 1 warn, 2 fail, 1 unknown of 20 rules",
+   "source": "check",
+   "checked_at": "2026-12-04 10:43:49 UTC"
+  },
+  {
+   "mint": "HZaqG2tQp82rWueMWVAAvsVdHZh1GUXzbKFqBAdLpump",
+   "symbol": "q/acc",
+   "verdict": "fail",
+   "score_summary": "15 pass, 2 warn, 1 fail, 0 unknown of 18 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 10:10:00 UTC"
+  },
+  {
+   "mint": "9D45aLoVt6eVoRq7119kKp28Msg7AQh8E7T7VRZJpump",
+   "symbol": "QEPE",
+   "verdict": "fail",
+   "score_summary": "15 pass, 1 warn, 1 fail, 1 unknown of 18 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 10:09:58 UTC"
+  },
+  {
+   "mint": "7K52aYQW9rWGjwZmQ7o2d1P6E7bji6hSMsqaLy5EcxLh",
+   "symbol": "PQC",
+   "verdict": "warn",
+   "score_summary": "13 pass, 4 warn, 0 fail, 1 unknown of 18 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 10:09:55 UTC"
+  },
+  {
+   "mint": "8TiMkgvsrat9tM2esko8zVTt99LZLpefUM4SnZaziXaQ",
+   "symbol": "QI",
+   "verdict": "fail",
+   "score_summary": "12 pass, 4 warn, 1 fail, 1 unknown of 18 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 10:09:53 UTC"
+  },
+  {
+   "mint": "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq",
+   "symbol": "BB84",
+   "verdict": "fail",
+   "score_summary": "14 pass, 1 warn, 1 fail, 2 unknown of 18 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 10:09:51 UTC"
+  },
+  {
+   "mint": "HZaqG2tQp82rWueMWVAAvsVdHZh1GUXzbKFqBAdLpump",
+   "symbol": "q/acc",
+   "verdict": "fail",
+   "score_summary": "15 pass, 2 warn, 1 fail, 0 unknown of 18 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 10:09:49 UTC"
+  },
+  {
+   "mint": "9D45aLoVt6eVoRq7119kKp28Msg7AQh8E7T7VRZJpump",
+   "symbol": "QEPE",
+   "verdict": "fail",
+   "score_summary": "15 pass, 1 warn, 1 fail, 1 unknown of 18 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 10:09:45 UTC"
+  },
+  {
+   "mint": "7K52aYQW9rWGjwZmQ7o2d1P6E7bji6hSMsqaLy5EcxLh",
+   "symbol": "PQC",
+   "verdict": "warn",
+   "score_summary": "13 pass, 4 warn, 0 fail, 1 unknown of 18 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 10:09:42 UTC"
+  },
+  {
+   "mint": "8TiMkgvsrat9tM2esko8zVTt99LZLpefUM4SnZaziXaQ",
+   "symbol": "QI",
+   "verdict": "fail",
+   "score_summary": "12 pass, 4 warn, 1 fail, 1 unknown of 18 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 10:09:38 UTC"
+  },
+  {
+   "mint": "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq",
+   "symbol": "BB84",
+   "verdict": "fail",
+   "score_summary": "14 pass, 1 warn, 1 fail, 2 unknown of 18 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 10:09:35 UTC"
+  },
+  {
+   "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+   "symbol": "Bonk",
+   "verdict": "fail",
+   "score_summary": "11 pass, 2 warn, 3 fail, 2 unknown of 18 rules",
+   "source": "check",
+   "checked_at": "2026-12-04 10:04:27 UTC"
+  },
+  {
+   "mint": "9D45aLoVt6eVoRq7119kKp28Msg7AQh8E7T7VRZJpump",
+   "symbol": "QEPE",
+   "verdict": "fail",
+   "score_summary": "15 pass, 1 warn, 1 fail, 1 unknown of 18 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 09:35:17 UTC"
+  },
+  {
+   "mint": "HZaqG2tQp82rWueMWVAAvsVdHZh1GUXzbKFqBAdLpump",
+   "symbol": "q/acc",
+   "verdict": "fail",
+   "score_summary": "15 pass, 2 warn, 1 fail, 0 unknown of 18 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 09:35:15 UTC"
+  },
+  {
+   "mint": "7K52aYQW9rWGjwZmQ7o2d1P6E7bji6hSMsqaLy5EcxLh",
+   "symbol": "PQC",
+   "verdict": "warn",
+   "score_summary": "13 pass, 4 warn, 0 fail, 1 unknown of 18 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 09:35:12 UTC"
+  },
+  {
+   "mint": "8TiMkgvsrat9tM2esko8zVTt99LZLpefUM4SnZaziXaQ",
+   "symbol": "QI",
+   "verdict": "fail",
+   "score_summary": "12 pass, 4 warn, 1 fail, 1 unknown of 18 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 09:35:09 UTC"
+  },
+  {
+   "mint": "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq",
+   "symbol": "BB84",
+   "verdict": "fail",
+   "score_summary": "14 pass, 1 warn, 1 fail, 2 unknown of 18 rules",
+   "source": "trending",
+   "checked_at": "2026-12-04 09:35:05 UTC"
+  },
+  {
+   "mint": "5ALpEgZ1aUWDo3WcdDLzzCcnhrZPWdNcxsAQwv2spump",
+   "symbol": "groyper",
+   "verdict": "fail",
+   "score_summary": "12 pass, 2 warn, 2 fail, 2 unknown of 18 rules",
+   "source": "check",
+   "checked_at": "2026-12-04 09:34:56 UTC"
+  },
+  {
+   "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+   "symbol": "Bonk",
+   "verdict": "fail",
+   "score_summary": "11 pass, 2 warn, 3 fail, 2 unknown of 18 rules",
+   "source": "check",
+   "checked_at": "2026-12-04 09:34:45 UTC"
+  }
+ ],
+ "attribution": "Data provided by CoinGecko / GeckoTerminal; LP-lock and holder data by RugCheck; bonding-curve stage and mint extensions by Solana RPC; creator history by pumpdata.fun / Solana RPC"
+}

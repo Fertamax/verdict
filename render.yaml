@@ -1,0 +1,14 @@
+# Render Blueprint: Verdict live backend (keyless).
+# Free web service: spins down after 15 min idle, wakes in about a minute.
+# SQLite history is ephemeral on the free tier (resets on spin-down).
+services:
+  - type: web
+    name: verdict-api
+    runtime: python
+    plan: free
+    buildCommand: "python3 --version"
+    startCommand: "HOST=0.0.0.0 python3 web/server.py"
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "1"
