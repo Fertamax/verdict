@@ -84,6 +84,93 @@ Render signup needs the user's own account (GitHub OAuth). Exact phone steps are
    or this repo. Until then the hosted service runs keyless on the
    GeckoTerminal public API with the same 20 rules.
 
+## Round 2: no-card alternatives (2026-12-04, after Render card wall)
+
+Render signup hit an "Add Card" wall ($1 temporary authorization) despite the
+free docs. The user has no card, so Render is out. Candidates re-verified live
+from official docs on 2026-12-04:
+
+### Railway (NEW CHOSEN)
+- Official docs fetched live 2026-12-04: https://docs.railway.com/pricing/free-plan
+- Free plan: $0, no credit card, $5 of resource usage each month (docs page;
+  several Nov 2026 reviews say $1/month after trial, conflicting with the docs
+  page. Either way the trial covers the hackathon window).
+- New accounts: 30-day Trial, one-time $5 grant, no card, services do NOT sleep
+  during trial, 1 GB RAM, 5 services per project. Submission deadline 16 Dec and
+  winners 22 Dec 2026 both fit inside one trial.
+- Free plan after trial: services sleep after 5 to 10 minutes without outbound
+  traffic, wake on next request; 0.5 GB RAM, 1 vCPU, 1 volume 0.5 GB (SQLite can
+  persist on the volume), *.up.railway.app domain. $5 covers 500 MB RAM around
+  the clock per the docs table; our server footprint is far smaller.
+- Zero refactor: runs web/server.py as-is from the GitHub repo (Nixpacks detects
+  Python; start command HOST=0.0.0.0 python3 web/server.py).
+- Risks: (a) Trial verification depends on GitHub account age/activity; a
+  Limited Trial restricts outbound network access, which would break our
+  GeckoTerminal/RugCheck/RPC calls. The Fertamax GitHub account is years old
+  with recent activity, so Full Trial is likely but not guaranteed.
+  (b) One Oct 2026 review said new signups were paused after Railway's
+  21 Oct 2026 env-var security incident; the live docs page (2026-12-04) still
+  describes signup via Login, so pause status is unverified until attempted.
+  (c) Do not store the CoinGecko key on Railway given that incident; keyless
+  mode is fine.
+- Verdict: best no-card path. Signup is a user step (GitHub login at railway.com).
+
+### Vercel Hobby (runner-up, needs refactor)
+- Hobby: $0, no credit card (multiple 2026 sources citing vercel.com docs),
+  signup via GitHub. Official limits page fetched live 2026-12-04
+  (https://vercel.com/docs/functions/limitations): Hobby max duration 300s
+  default and maximum, memory 2 GB. Python runtime official docs
+  (https://vercel.com/docs/functions/runtimes/python, updated 2026-08-12):
+  ASGI/WSGI entrypoint (app variable) or legacy /api directory handlers.
+- Refactor needed: our single Handler(BaseHTTPRequestHandler) in web/server.py
+  routes all GET paths. Move to one api/index.py handler (or WSGI app) importing
+  the tailscout package, vercel.json rewrites for /api/*. SQLite must move to
+  /tmp (only writable path); per-instance ephemeral, seed-on-boot already
+  implemented. In-memory caches become per-instance. Add CORS headers if the
+  frontend stays on Cloudflare Pages, or serve frontend from the same Vercel
+  project. Estimated effort: 1 to 2 hours including tests.
+- Cold starts a few seconds; check duration 5 to 8s fits easily in 300s.
+- Hobby terms: personal/non-commercial use only. A hackathon demo is arguably
+  non-commercial, but prize money is a gray area.
+- Verdict: permanent free and solid, but refactor + terms gray area put it
+  behind Railway.
+
+### Hugging Face Spaces (rejected for this user)
+- Official Spaces overview (fetched via search 2026-12-04): "Static Spaces are
+  free for everyone. Gradio and Docker Spaces run on compute and require a paid
+  plan to create: PRO for personal accounts... Free personal accounts in good
+  standing can still host up to 2 Gradio Spaces running on ZeroGPU."
+- ZeroGPU free hosting requires a verified email and account older than 30 days.
+  A brand-new HF account would be prompted for PRO ($9/month). The user has no
+  HF account, so this path is blocked for at least 30 days.
+- Gradio is FastAPI-based and can mount custom JSON routes with CORS, so the
+  tech fit exists, but the account-age gate kills it now.
+- Verdict: rejected.
+
+### Cloudflare Workers Python (rejected)
+- Python Workers went GA in Sep 2026 (Pyodide/WebAssembly, FastAPI/Flask via
+  adapters). But Pyodide has no raw sockets: our clients use urllib.request
+  (coingecko_client, rugcheck_client, pumpfun_client, etc.), which would need a
+  rewrite to the JS fetch FFI. Threading is non-functional in the Wasm VM (our
+  server uses a DB lock and ThreadingHTTPServer; the Workers model replaces the
+  server anyway). sqlite3 would be in-memory only.
+- Verdict: feasible only with a significant HTTP-layer rewrite. Not worth it
+  while Railway needs zero changes.
+
+### Deno Deploy / Netlify Functions (rejected)
+- Neither offers a Python runtime (JS/TS, plus Go on Netlify). Would require a
+  full rewrite of the 20-rule engine. Rejected.
+
+### Cloudflare Tunnel from our VM (emergency fallback only)
+- cloudflared is not installed on the VM; a quick tunnel
+  (trycloudflare.com) needs no account and no card, but the URL is random and
+  changes on every restart. Past VM replacements killed systemd units, which
+  would silently change the public URL and break the frontend config.
+- A named tunnel needs a domain on the user's Cloudflare account; the only
+  domain is blipscan.xyz, and pointing a Verdict subdomain at it would publicly
+  link BLIP and Verdict, which the user does not want.
+- Verdict: last-resort fallback for a judging-day emergency, not a plan.
+
 ## References
 
 1. Render free docs (official, verified 2026-12-04): https://render.com/docs/free
@@ -92,3 +179,8 @@ Render signup needs the user's own account (GitHub OAuth). Exact phone steps are
 4. Render free-tier comparison (vendor article): https://render.com/articles/platforms-with-a-real-free-tier-for-developers-in-2026
 5. State of Free Hosting 2026 (secondary, verified Sep-Dec 2026): https://snapdeploy.dev/state-of-free-hosting
 6. HF Docker Spaces PRO requirement note (public repo, 2026-09-17): https://github.com/andrewbaysidemp-hash/digit-detection-api/commit/608b230d2897a55a72067808b868546bc3a29993
+7. Railway Free Plan docs (official, fetched live 2026-12-04): https://docs.railway.com/pricing/free-plan
+8. Vercel Python runtime docs (official, updated 2026-08-12): https://vercel.com/docs/functions/runtimes/python
+9. Vercel Functions limits (official, updated 2026-08-24): https://vercel.com/docs/functions/limitations
+10. HF Spaces overview (official): https://huggingface.co/docs/hub/main/en/spaces-overview
+11. Cloudflare Python Workers GA (blog + notes, Sep-Dec 2026): http://blog.cloudflare.com/python-workers?ref=dailydev%2F
