@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .memo import ATTRIBUTION, proof_hash
+from .rules import RULE_NOTES
 
 _ORDER = {"pass": 0, "warn": 1, "fail": 2}
 
@@ -22,12 +23,21 @@ def _label(entry: dict) -> str:
 
 
 def _first_reason(entry: dict, statuses: tuple[str, ...]) -> str:
-    """First matching reason, in the priority order given by `statuses`."""
+    """First matching reason, in the priority order given by `statuses`.
+
+    Keeps the short form: the plain-English note is appended only for
+    warn/fail rules, where a lay reader most needs the explanation.
+    """
     rules = entry.get("rules") or []
     for wanted in statuses:
         for r in rules:
             if r.get("status") == wanted:
-                return f"{r.get('rule')}: {r.get('reason')}"
+                text = f"{r.get('rule')}: {r.get('reason')}"
+                if wanted in ("warn", "fail"):
+                    note = r.get("note") or RULE_NOTES.get(r.get("rule"), "")
+                    if note:
+                        text += f" {note}"
+                return text
     return "no rule detail"
 
 

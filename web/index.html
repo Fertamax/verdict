@@ -195,6 +195,7 @@
 
   table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13.5px; }
   th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .rule-note { color: var(--muted); font-size: 13px; margin-top: 4px; max-width: 52ch; }
   th { color: var(--muted); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; font-weight: 600; font-family: var(--mono); }
   .st { font-weight: 700; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
   .st.pass { color: var(--mint); }
@@ -615,7 +616,7 @@ function renderVerdict(data) {
   const rulesRows = (e.rules || []).map((r) =>
     "<tr><td class='mono'>" + esc(r.rule) + "</td>" +
     "<td class='st " + esc(r.status) + "'>" + esc(r.status) + "<span class='human'>" + esc(HUMAN_LABEL[r.status] || "") + "</span></td>" +
-    "<td>" + esc(r.reason) + "</td>" +
+    "<td>" + esc(r.reason) + (r.note ? "<div class='rule-note'>" + esc(r.note) + "</div>" : "") + "</td>" +
     "<td class='src'>" + esc(srcLabel(sources, RULE_SOURCE[r.rule] || "")) + "</td></tr>"
   ).join("");
 

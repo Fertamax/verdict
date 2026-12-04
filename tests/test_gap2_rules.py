@@ -456,8 +456,16 @@ class TestMemoGap2Figures(unittest.TestCase):
         md = render_memo(entry, now=NOW)
         self.assertIn("| Volume/liquidity 24h | 60.0x | GeckoTerminal |", md)
         self.assertIn("| Lock cliff share | 80.0% | RugCheck (lockers) |", md)
-        self.assertIn("| wash_proxy | warn | 24h volume/liquidity 60x | GeckoTerminal |", md)
-        self.assertIn("| single_sided_pool | pass | both pool sides hold reserves | RugCheck (markets) |", md)
+        self.assertIn("| wash_proxy | warn | 24h volume/liquidity 60x | "
+                      "This compares trading volume to the money in the pool. "
+                      "Volume many times larger than the pool usually means "
+                      "the same money is being traded back and forth to fake "
+                      "activity. | GeckoTerminal |", md)
+        self.assertIn("| single_sided_pool | pass | both pool sides hold reserves | "
+                      "A healthy pool holds both the token and the money to "
+                      "trade against it. If one side is empty, the pool is a "
+                      "shell that can be used to fake a price or trap buyers. "
+                      "| RugCheck (markets) |", md)
         self.assertIn("Solana RPC (pump.fun BondingCurve)", md)
 
 

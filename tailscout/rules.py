@@ -137,12 +137,112 @@ from datetime import datetime, timezone
 
 PASS, WARN, FAIL, UNKNOWN = "pass", "warn", "fail", "unknown"
 
+# Plain-English "what this means" note per rule, written for a
+# non-technical reader: what the check looks at, why it matters, and
+# what a pass/warn/fail implies. Surfaced in memos, briefs (warn/fail
+# only) and the web Check panel. No jargon without an explanation.
+RULE_NOTES = {
+    "mint_authority": (
+        "The mint authority is the permission to create new tokens out "
+        "of thin air. If it is still active, the creator can print "
+        "unlimited tokens and dilute everyone, so revoked is the only "
+        "safe state."),
+    "freeze_authority": (
+        "The freeze authority lets the creator lock tokens in other "
+        "people's wallets so they cannot be sold. If it is still "
+        "active, your tokens can be frozen at any time."),
+    "top10_holders": (
+        "This measures how much of the supply the 10 biggest wallets "
+        "control, not counting trading pools. If a few wallets hold a "
+        "large share, they can crash the price by selling together."),
+    "dev_holding": (
+        "This is the share of supply the token creator's wallet still "
+        "holds. A large dev holding means one person can dump on "
+        "buyers whenever they choose."),
+    "liquidity": (
+        "Liquidity is the money sitting in the trading pool that lets "
+        "people buy and sell. Very low liquidity means even a small "
+        "sell can crash the price, and the pool can be drained in one "
+        "move."),
+    "pool_age": (
+        "This is how long the trading pool has existed. Brand new "
+        "pools have no track record, and most rugs happen in the "
+        "first hour."),
+    "buy_sell_ratio": (
+        "This compares the number of buys to sells in the last 24 "
+        "hours. Far more buys than sells can mean bots are faking "
+        "demand to lure in real buyers."),
+    "lp_locked": (
+        "LP tokens are the receipts for the money in the pool. If "
+        "they are locked or burned, the creator cannot pull the pool "
+        "money out; if they are not, the creator can drain the pool "
+        "at any time."),
+    "token2022_extensions": (
+        "Some tokens give the issuer a master key that can freeze or "
+        "move tokens in any wallet. Regulated stablecoins use this "
+        "for compliance, but on an unknown token it is a classic rug "
+        "pattern."),
+    "lp_lock_quality": (
+        "Locking LP tokens is only as good as the lock itself. "
+        "Burned LP can never be pulled, while a short lock that "
+        "expires soon just delays the day the creator can drain the "
+        "pool."),
+    "insider_network": (
+        "This looks for groups of wallets that appear to be "
+        "controlled by the same person, for example wallets funded "
+        "from one source. A large insider share means the token "
+        "looks widely held but is really in few hands."),
+    "mutable_metadata": (
+        "Metadata is the token's name, symbol, and picture. If it "
+        "can still be changed, the creator can rename or rebrand the "
+        "token after you buy it, which scammers use to impersonate "
+        "other projects."),
+    "wash_proxy": (
+        "This compares trading volume to the money in the pool. "
+        "Volume many times larger than the pool usually means the "
+        "same money is being traded back and forth to fake activity."),
+    "single_sided_pool": (
+        "A healthy pool holds both the token and the money to trade "
+        "against it. If one side is empty, the pool is a shell that "
+        "can be used to fake a price or trap buyers."),
+    "lp_lock_permissions": (
+        "Some lock services let the creator cancel the lock or "
+        "change who receives the tokens at unlock. When that is "
+        "possible, a lock is only a promise, so this stays unknown "
+        "when the data does not show it."),
+    "pool_provenance": (
+        "This checks where the trading pool came from. Pools created "
+        "by a launchpad graduation follow fixed rules, while "
+        "hand-made pools are the usual vehicle for pulling the money "
+        "out."),
+    "token2022_latent_authority": (
+        "Some tokens ship with a dangerous feature switched off but "
+        "with the switch still in the creator's hand. The feature "
+        "looks harmless today and can be turned on later without "
+        "warning."),
+    "creator_history": (
+        "This counts how many tokens the wallet that paid for this "
+        "launch has created before. Serial launchers who churn out "
+        "token after token rarely stick around for any of them."),
+    "dev_already_sold": (
+        "This compares what the creator bought at launch with what "
+        "they hold now. If almost all of it is gone, the creator has "
+        "already taken their profit and left buyers holding the "
+        "risk."),
+    "bundle_still_held": (
+        "At launch, a group of wallets often buys in the first "
+        "seconds, sometimes coordinated by the creator. If those "
+        "wallets still hold a large share, they can sell together "
+        "and crash the price."),
+}
+
 
 @dataclass
 class RuleResult:
     rule: str
     status: str
     reason: str
+    note: str = ""
 
 
 @dataclass
@@ -164,7 +264,8 @@ class Verdict:
             "token": self.token,
             "verdict": self.overall,
             "rules": [
-                {"rule": r.rule, "status": r.status, "reason": r.reason}
+                {"rule": r.rule, "status": r.status, "reason": r.reason,
+                 "note": r.note}
                 for r in self.results
             ],
         }
@@ -809,5 +910,9 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                 f"launch-window buyers ({buyers_txt}{creation_txt}) "
                 f"still hold {hold_now:.1f}% of supply "
                 f"(<10%; {launch_src})"))
+
+    # Attach the plain-English note for each rule (RULE_NOTES).
+    for r in v.results:
+        r.note = RULE_NOTES.get(r.rule, "")
 
     return v

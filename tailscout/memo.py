@@ -23,6 +23,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 
+from .rules import RULE_NOTES
+
 def proof_hash(text: str) -> str:
     """SHA-256 hex digest of a memo or brief body.
 
@@ -279,14 +281,15 @@ def render_memo(entry: dict, now: datetime | None = None) -> str:
         "",
         "## Rule results",
         "",
-        "| Rule | Status | Detail (figure + threshold) | Source |",
-        "|---|---|---|---|",
+        "| Rule | Status | Detail (figure + threshold) | What this means | Source |",
+        "|---|---|---|---|---|",
     ]
     for r in entry.get("rules") or []:
         rule = r.get("rule", "?")
         src = _source_label(sources, _RULE_SOURCE.get(rule, ""))
+        note = r.get("note") or RULE_NOTES.get(rule, "")
         lines.append(
-            f"| {rule} | {r.get('status', 'unknown')} | {r.get('reason', '')} | {src} |")
+            f"| {rule} | {r.get('status', 'unknown')} | {r.get('reason', '')} | {note} | {src} |")
     lines += ["", "## Caveats", ""]
     lines += [f"- {c}" for c in _caveats(entry, now)]
     lines += ["", f"_{ATTRIBUTION}._", ""]
