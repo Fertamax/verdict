@@ -1,0 +1,8 @@
+.env
+__pycache__/
+*.pyc
+*.db
+web/verdict.db
+
+competitor-watch-2026-12-04.md
+competitor-refs.json

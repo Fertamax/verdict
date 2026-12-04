@@ -1,0 +1,458 @@
+"""Verdict web app backend (Python stdlib only).
+
+Serves the single-page UI and wraps the existing 18-rule engine
+(tailscout.scout pipeline) behind three JSON endpoints:
+
+    GET /                      -> index.html
+    GET /api/check?mint=<addr> -> full evaluation for one token
+                                  (verdict JSON + memo markdown)
+    GET /api/trending          -> scout trending pools, limit 5
+    GET /api/history           -> recent checks from SQLite
+
+Every check is stored in web/verdict.db (SQLite). A repeat check of
+the same mint within 15 minutes returns the stored result, labeled
+cached. Read-only GETs only. No trading, no wallet, no funds.
+Figures are never fabricated: missing data stays "unknown".
+
+Run:
+    python3 web/server.py            # http://127.0.0.1:8765
+    PORT=9000 python3 web/server.py  # custom port
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import sys
+import threading
+import time
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+WEB_DIR = Path(__file__).resolve().parent
+ROOT = WEB_DIR.parent
+sys.path.insert(0, str(ROOT))
+
+from tailscout.coingecko_client import ApiError, TailScoutClient  # noqa: E402
+from tailscout.creator_client import CreatorClient  # noqa: E402
+from tailscout.memo import ATTRIBUTION, render_memo  # noqa: E402
+from tailscout.mint_client import MintClient  # noqa: E402
+from tailscout.pumpfun_client import PumpFunClient  # noqa: E402
+from tailscout.rugcheck_client import RugCheckClient  # noqa: E402
+from tailscout.rules import evaluate  # noqa: E402
+
+DB_PATH = WEB_DIR / "verdict.db"
+CACHE_SECONDS = 15 * 60
+TRENDING_CACHE_SECONDS = 5 * 60
+TRENDING_LIMIT = 5
+MINT_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
+
+# Shared clients (throttled internally). Evaluations are serialized
+# through one lock so upstream rate limits are respected.
+_client = TailScoutClient()
+_rugcheck = RugCheckClient(min_interval=1.0)
+_pumpfun = PumpFunClient(min_interval=1.0)
+_mint_client = MintClient(min_interval=1.0)
+_creator_client = CreatorClient(min_interval=1.0, rpc_min_interval=1.0)
+_eval_lock = threading.Lock()
+_db_lock = threading.Lock()
+_trending_cache: dict = {"at": 0.0, "payload": None}
+
+
+# ---------------------------------------------------------------- DB
+def db_init() -> None:
+    with _db_lock, sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS checks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                mint TEXT NOT NULL,
+                symbol TEXT,
+                verdict TEXT,
+                score_summary TEXT,
+                memo_md TEXT,
+                entry_json TEXT,
+                source TEXT NOT NULL DEFAULT 'check',
+                checked_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_checks_mint_time "
+            "ON checks (mint, checked_at DESC)"
+        )
+
+
+def _counts(entry: dict) -> dict:
+    rules = entry.get("rules") or []
+    return {
+        "pass": sum(1 for r in rules if r.get("status") == "pass"),
+        "warn": sum(1 for r in rules if r.get("status") == "warn"),
+        "fail": sum(1 for r in rules if r.get("status") == "fail"),
+        "unknown": sum(1 for r in rules if r.get("status") == "unknown"),
+        "total": len(rules),
+    }
+
+
+def _score_summary(entry: dict) -> str:
+    c = _counts(entry)
+    return (f"{c['pass']} pass, {c['warn']} warn, {c['fail']} fail, "
+            f"{c['unknown']} unknown of {c['total']} rules")
+
+
+def db_store(entry: dict, memo_md: str, source: str = "check") -> str:
+    checked_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    with _db_lock, sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            "INSERT INTO checks (mint, symbol, verdict, score_summary, "
+            "memo_md, entry_json, source, checked_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                entry.get("token"),
+                entry.get("symbol"),
+                entry.get("verdict"),
+                _score_summary(entry),
+                memo_md,
+                json.dumps(entry),
+                source,
+                checked_at,
+            ),
+        )
+    return checked_at
+
+
+def db_cached(mint: str) -> dict | None:
+    """Stored check for this mint if younger than CACHE_SECONDS."""
+    with _db_lock, sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT * FROM checks WHERE mint = ? "
+            "ORDER BY checked_at DESC, id DESC LIMIT 1",
+            (mint,),
+        ).fetchone()
+    if row is None:
+        return None
+    try:
+        checked = datetime.strptime(
+            row["checked_at"], "%Y-%m-%d %H:%M:%S UTC"
+        ).replace(tzinfo=timezone.utc)
+    except (ValueError, TypeError):
+        return None
+    age = (datetime.now(timezone.utc) - checked).total_seconds()
+    if age > CACHE_SECONDS:
+        return None
+    try:
+        entry = json.loads(row["entry_json"] or "{}")
+    except json.JSONDecodeError:
+        return None
+    return {
+        "entry": entry,
+        "memo_md": row["memo_md"] or "",
+        "checked_at": row["checked_at"],
+        "age_seconds": int(age),
+    }
+
+
+def db_history(limit: int = 25) -> list[dict]:
+    with _db_lock, sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT mint, symbol, verdict, score_summary, source, "
+            "checked_at FROM checks ORDER BY checked_at DESC, id DESC "
+            "LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+# ------------------------------------------------------------ engine
+def _base_token_address(pool: dict) -> str | None:
+    rel = (pool.get("relationships") or {}).get("base_token") or {}
+    data = rel.get("data") or {}
+    raw = data.get("id") or ""
+    return raw.split("_", 1)[1] if "_" in raw else (raw or None)
+
+
+def _dex_id(pool: dict) -> str | None:
+    rel = (pool.get("relationships") or {}).get("dex") or {}
+    data = rel.get("data") or {}
+    return data.get("id") or None
+
+
+def _token_pools(mint: str) -> list[dict]:
+    """Pools for one token (CoinGecko path when keyed, else GT public)."""
+    if _client.use_coingecko:
+        data = _client._cg(f"/onchain/networks/solana/tokens/{mint}/pools")
+    else:
+        data = _client._gt(f"/networks/solana/tokens/{mint}/pools")
+    return data.get("data", [])
+
+
+def _top_pool(pools: list[dict]) -> dict:
+    def reserve(p: dict) -> float:
+        try:
+            return float((p.get("attributes") or {}).get("reserve_in_usd") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+    return max(pools, key=reserve) if pools else {}
+
+
+def evaluate_pool(pool: dict, addr: str) -> dict:
+    """Same per-token pipeline as tailscout.scout main loop."""
+    attrs = pool.get("attributes") or {}
+    try:
+        info = _client.token_info(addr)
+        info_error = None
+    except ApiError as e:
+        info, info_error = {}, str(e)
+    rc_data = _rugcheck.get(addr)
+    curve_data = _pumpfun.get(addr)
+    mint_data = _mint_client.get(addr)
+    creator_data = _creator_client.get(addr, rugcheck=rc_data)
+    dex_id = _dex_id(pool)
+    verdict = evaluate(
+        attrs, info, rugcheck=rc_data, mint=mint_data,
+        curve_stage=(curve_data.stage if curve_data is not None else None),
+        dex_id=dex_id, creator=creator_data)
+    entry = verdict.to_dict()
+    entry["token"] = addr
+    backend = "coingecko" if _client.use_coingecko else "geckoterminal"
+    entry.update({
+        "pool_name": attrs.get("name"),
+        "pool_address": attrs.get("address"),
+        "dex_id": dex_id,
+        "reserve_in_usd": attrs.get("reserve_in_usd"),
+        "pool_created_at": attrs.get("pool_created_at"),
+        "price_usd": attrs.get("base_token_price_usd"),
+        "fdv_usd": attrs.get("fdv_usd"),
+        "volume_usd": attrs.get("volume_usd"),
+        "gt_score": info.get("gt_score"),
+        "symbol": info.get("symbol"),
+        "curve_stage": (curve_data.stage if curve_data is not None
+                        else "unknown"),
+        "sources": {
+            "pools": backend,
+            "token_info": backend,
+            "lp_locked": "rugcheck" if rc_data is not None else "unavailable",
+            "top10": ("rugcheck-ex-pool" if rc_data is not None
+                      and rc_data.top10_ex_pool_pct is not None
+                      else f"{backend}-upper-bound"),
+            "curve_stage": ("solana-rpc-pumpfun"
+                            if curve_data is not None else "unavailable"),
+            "token2022": ("solana-rpc-mint"
+                          if mint_data is not None else "unavailable"),
+            "lp_lock_quality": ("rugcheck-lockers"
+                                if rc_data is not None else "unavailable"),
+            "insider": ("rugcheck-insiders"
+                        if rc_data is not None else "unavailable"),
+            "metadata": ("rugcheck-tokenmeta"
+                         if rc_data is not None else "unavailable"),
+            "wash": backend,
+            "single_sided": ("rugcheck-markets"
+                             if rc_data is not None else "unavailable"),
+            "lock_permissions": ("rugcheck-lockers"
+                                 if rc_data is not None else "unavailable"),
+            "provenance": ("solana-rpc-pumpfun"
+                           if curve_data is not None else "unavailable"),
+            "latent_authority": ("solana-rpc-mint"
+                                 if mint_data is not None else "unavailable"),
+            "creator": (creator_data.source
+                        if creator_data is not None else "unavailable"),
+        },
+    })
+    if curve_data is not None:
+        entry["pumpfun"] = curve_data.to_dict()
+    elif _pumpfun.last_error:
+        entry["pumpfun_error"] = _pumpfun.last_error
+    if mint_data is not None:
+        entry["mint"] = mint_data.to_dict()
+    elif _mint_client.last_error:
+        entry["mint_error"] = _mint_client.last_error
+    if rc_data is not None:
+        entry["rugcheck"] = rc_data.to_dict()
+    elif _rugcheck.last_error:
+        entry["rugcheck_error"] = _rugcheck.last_error
+    if creator_data is not None:
+        entry["creator"] = creator_data.to_dict()
+    elif _creator_client.last_error:
+        entry["creator_error"] = _creator_client.last_error
+    if info_error:
+        entry["info_error"] = info_error
+    return entry
+
+
+def check_mint(mint: str) -> dict:
+    """Full check for one mint: cache first, else live evaluation."""
+    hit = db_cached(mint)
+    if hit is not None:
+        entry = hit["entry"]
+        return {
+            "mint": mint,
+            "symbol": entry.get("symbol"),
+            "verdict": entry.get("verdict"),
+            "counts": _counts(entry),
+            "entry": entry,
+            "memo_md": hit["memo_md"],
+            "cached": True,
+            "cache_age_seconds": hit["age_seconds"],
+            "checked_at": hit["checked_at"],
+            "attribution": ATTRIBUTION,
+        }
+    with _eval_lock:
+        # Re-check cache inside the lock (another request may have run).
+        hit = db_cached(mint)
+        if hit is not None:
+            entry = hit["entry"]
+            return {
+                "mint": mint,
+                "symbol": entry.get("symbol"),
+                "verdict": entry.get("verdict"),
+                "counts": _counts(entry),
+                "entry": entry,
+                "memo_md": hit["memo_md"],
+                "cached": True,
+                "cache_age_seconds": hit["age_seconds"],
+                "checked_at": hit["checked_at"],
+                "attribution": ATTRIBUTION,
+            }
+        pools = _token_pools(mint)
+        pool = _top_pool(pools)
+        entry = evaluate_pool(pool, mint)
+        memo_md = render_memo(entry)
+        checked_at = db_store(entry, memo_md, source="check")
+    return {
+        "mint": mint,
+        "symbol": entry.get("symbol"),
+        "verdict": entry.get("verdict"),
+        "counts": _counts(entry),
+        "entry": entry,
+        "memo_md": memo_md,
+        "cached": False,
+        "checked_at": checked_at,
+        "attribution": ATTRIBUTION,
+    }
+
+
+def trending() -> dict:
+    now = time.monotonic()
+    if (_trending_cache["payload"] is not None
+            and now - _trending_cache["at"] < TRENDING_CACHE_SECONDS):
+        payload = dict(_trending_cache["payload"])
+        payload["cached"] = True
+        return payload
+    with _eval_lock:
+        pools = _client.trending_pools()
+        results = []
+        for pool in pools:
+            if len(results) >= TRENDING_LIMIT:
+                break
+            addr = _base_token_address(pool)
+            if not addr:
+                continue
+            entry = evaluate_pool(pool, addr)
+            db_store(entry, render_memo(entry), source="trending")
+            results.append(entry)
+    payload = {
+        "source": "trending pools on solana",
+        "generated_at": datetime.now(timezone.utc).strftime(
+            "%Y-%m-%d %H:%M:%S UTC"),
+        "counts": {
+            "pass": sum(1 for r in results if r["verdict"] == "pass"),
+            "warn": sum(1 for r in results if r["verdict"] == "warn"),
+            "fail": sum(1 for r in results if r["verdict"] == "fail"),
+            "total": len(results),
+        },
+        "results": results,
+        "cached": False,
+        "attribution": ATTRIBUTION,
+    }
+    _trending_cache["at"] = time.monotonic()
+    _trending_cache["payload"] = payload
+    return payload
+
+
+# -------------------------------------------------------------- HTTP
+class Handler(BaseHTTPRequestHandler):
+    server_version = "VerdictWeb/1.0"
+
+    def log_message(self, fmt, *args):  # quieter logs
+        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+
+    def _send(self, code: int, body: bytes, ctype: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, code: int, payload: dict) -> None:
+        self._send(code, json.dumps(payload).encode("utf-8"),
+                   "application/json; charset=utf-8")
+
+    def _file(self, path: Path, ctype: str) -> None:
+        if not path.is_file():
+            self._json(404, {"error": f"not found: {path.name}"})
+            return
+        self._send(200, path.read_bytes(), ctype)
+
+    def do_GET(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        route = parsed.path
+        qs = parse_qs(parsed.query)
+        try:
+            if route in ("/", "/index.html"):
+                self._file(WEB_DIR / "index.html",
+                           "text/html; charset=utf-8")
+            elif route == "/logo.webp":
+                self._file(WEB_DIR / "logo.webp", "image/webp")
+            elif route == "/api/check":
+                mint = (qs.get("mint") or [""])[0].strip()
+                if not MINT_RE.match(mint):
+                    self._json(400, {
+                        "error": "invalid mint address: expected a "
+                                 "base58 Solana address (32-44 chars)"})
+                    return
+                self._json(200, check_mint(mint))
+            elif route == "/api/trending":
+                self._json(200, trending())
+            elif route == "/api/history":
+                try:
+                    limit = max(1, min(100, int(
+                        (qs.get("limit") or ["25"])[0])))
+                except ValueError:
+                    limit = 25
+                self._json(200, {
+                    "checks": db_history(limit),
+                    "attribution": ATTRIBUTION,
+                })
+            elif route == "/api/health":
+                self._json(200, {"ok": True, "service": "verdict-web"})
+            else:
+                self._json(404, {"error": f"unknown route: {route}"})
+        except ApiError as e:
+            self._json(502, {"error": f"upstream API error: {e}"})
+        except Exception as e:  # graceful, never a stack trace to judges
+            self._json(500, {"error": f"{type(e).__name__}: {e}"})
+
+
+def main() -> int:
+    db_init()
+    port = int(os.environ.get("PORT", "8765"))
+    host = os.environ.get("HOST", "127.0.0.1")
+    server = ThreadingHTTPServer((host, port), Handler)
+    print(f"Verdict web app on http://{host}:{port}  (db: {DB_PATH})",
+          flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("stopped")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

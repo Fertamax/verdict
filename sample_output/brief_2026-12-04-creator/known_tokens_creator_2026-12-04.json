@@ -1,0 +1,42 @@
+{
+  "BONK": {
+    "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+    "creator": {
+      "source": "pumpdata-launch",
+      "payer_wallet": null,
+      "creator_wallet": "9AhKqLR67hwapvG8SA2JFXaCshXc9nALJjpKaHZrsbkw",
+      "prior_launches": null,
+      "prior_graduations": null,
+      "total_launches": null,
+      "prior_rug": null,
+      "note": "not a pump.fun launch (pumpdata coverage 'token_only') \u2014 no deployer record"
+    },
+    "creator_error": null,
+    "creator_history_rule": {
+      "status": "unknown",
+      "reason": "creator history unavailable (payer unknown payer; pumpdata-launch; not a pump.fun launch (pumpdata coverage 'token_only') \u2014 no deployer record)"
+    },
+    "rugcheck_creator": "9AhKqLR67hwapvG8SA2JFXaCshXc9nALJjpKaHZrsbkw",
+    "rugcheck_creator_tokens_count": null
+  },
+  "WIF": {
+    "mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+    "creator": {
+      "source": "pumpdata-launch",
+      "payer_wallet": null,
+      "creator_wallet": null,
+      "prior_launches": null,
+      "prior_graduations": null,
+      "total_launches": null,
+      "prior_rug": null,
+      "note": "not a pump.fun launch (pumpdata coverage 'token_only') \u2014 no deployer record"
+    },
+    "creator_error": null,
+    "creator_history_rule": {
+      "status": "unknown",
+      "reason": "creator history unavailable (payer unknown payer; pumpdata-launch; not a pump.fun launch (pumpdata coverage 'token_only') \u2014 no deployer record)"
+    },
+    "rugcheck_creator": null,
+    "rugcheck_creator_tokens_count": null
+  }
+}

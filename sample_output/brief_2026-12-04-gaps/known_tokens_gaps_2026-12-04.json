@@ -1,0 +1,329 @@
+{
+  "BONK": {
+    "token": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+    "verdict": "fail",
+    "rules": [
+      {
+        "rule": "mint_authority",
+        "status": "pass",
+        "reason": "mint authority revoked"
+      },
+      {
+        "rule": "freeze_authority",
+        "status": "pass",
+        "reason": "freeze authority revoked"
+      },
+      {
+        "rule": "top10_holders",
+        "status": "fail",
+        "reason": "top-10 ex-pool 36.3% (RugCheck owners); GT 40.6% incl. pools (upper bound) (>30%)"
+      },
+      {
+        "rule": "dev_holding",
+        "status": "pass",
+        "reason": "dev holds 0.0% (<=3%)"
+      },
+      {
+        "rule": "liquidity",
+        "status": "unknown",
+        "reason": "reserve_in_usd missing"
+      },
+      {
+        "rule": "pool_age",
+        "status": "unknown",
+        "reason": "pool_created_at missing/unparseable"
+      },
+      {
+        "rule": "buy_sell_ratio",
+        "status": "unknown",
+        "reason": "h24 buys/sells missing or sells=0"
+      },
+      {
+        "rule": "lp_locked",
+        "status": "fail",
+        "reason": "LP locked 22.2% (<50%; RugCheck)"
+      },
+      {
+        "rule": "token2022_extensions",
+        "status": "pass",
+        "reason": "classic SPL Token mint (no Token-2022 extensions; Solana RPC)"
+      },
+      {
+        "rule": "lp_lock_quality",
+        "status": "fail",
+        "reason": "LP locked 22.2% (<50%) \u2014 no meaningful lock"
+      },
+      {
+        "rule": "insider_network",
+        "status": "pass",
+        "reason": "insider networks hold 0.1% of supply (<=10% PROPOSAL line; RugCheck)"
+      },
+      {
+        "rule": "mutable_metadata",
+        "status": "warn",
+        "reason": "metadata mutable (update authority live \u2014 name/symbol/image can be rewritten; RugCheck)"
+      }
+    ],
+    "symbol": "BONK",
+    "mint": {
+      "source": "solana-rpc-mint",
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "program": "spl-token",
+      "extensions": [],
+      "permanent_delegate": null,
+      "transfer_hook_program": null,
+      "transfer_hook_authority": null,
+      "pausable": false,
+      "paused": null,
+      "non_transferable": false,
+      "default_account_state": null,
+      "transfer_fee_bps": null,
+      "transfer_fee_authority": null,
+      "note": null
+    },
+    "rugcheck": {
+      "source": "rugcheck",
+      "lp_locked_pct": 22.229454205143828,
+      "lp_markets_used": 1286,
+      "top10_raw_pct": 36.346112967578556,
+      "top10_ex_pool_pct": 36.346112967578556,
+      "holders_excluded": 0,
+      "score_normalised": 7.0,
+      "total_market_liquidity": 1138266.4102094786,
+      "token_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "burned_pct": 100.00000000000011,
+      "locked_usd": 253030.41039005047,
+      "lockers_present": true,
+      "lockers_count": 14,
+      "time_locked_usd": 177.30188251756752,
+      "expired_lock_usd": 753.4328430333896,
+      "no_expiry_lock_usd": 20036.3287578929,
+      "earliest_unlock_ts": 1806757201,
+      "soon_unlock_usd": 753.4328430333896,
+      "insider_total_pct": 0.08644312104073318,
+      "insider_networks_count": 1,
+      "metadata_mutable": true
+    }
+  },
+  "WIF": {
+    "token": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+    "verdict": "fail",
+    "rules": [
+      {
+        "rule": "mint_authority",
+        "status": "pass",
+        "reason": "mint authority revoked"
+      },
+      {
+        "rule": "freeze_authority",
+        "status": "pass",
+        "reason": "freeze authority revoked"
+      },
+      {
+        "rule": "top10_holders",
+        "status": "fail",
+        "reason": "top-10 ex-pool 41.9% (RugCheck owners); GT 45.3% incl. pools (upper bound) (>30%)"
+      },
+      {
+        "rule": "dev_holding",
+        "status": "pass",
+        "reason": "dev holds 0.0% (<=3%)"
+      },
+      {
+        "rule": "liquidity",
+        "status": "unknown",
+        "reason": "reserve_in_usd missing"
+      },
+      {
+        "rule": "pool_age",
+        "status": "unknown",
+        "reason": "pool_created_at missing/unparseable"
+      },
+      {
+        "rule": "buy_sell_ratio",
+        "status": "unknown",
+        "reason": "h24 buys/sells missing or sells=0"
+      },
+      {
+        "rule": "lp_locked",
+        "status": "fail",
+        "reason": "LP locked 34.0% (<50%; RugCheck)"
+      },
+      {
+        "rule": "token2022_extensions",
+        "status": "pass",
+        "reason": "classic SPL Token mint (no Token-2022 extensions; Solana RPC)"
+      },
+      {
+        "rule": "lp_lock_quality",
+        "status": "fail",
+        "reason": "LP locked 34.0% (<50%) \u2014 no meaningful lock"
+      },
+      {
+        "rule": "insider_network",
+        "status": "fail",
+        "reason": "insider networks hold 400.8% of supply (>100%: RugCheck network accounting overlaps \u2014 read as heavy clustering, not a literal share) (>30% PROPOSAL line; RugCheck)"
+      },
+      {
+        "rule": "mutable_metadata",
+        "status": "pass",
+        "reason": "metadata immutable (RugCheck)"
+      }
+    ],
+    "symbol": "WIF",
+    "mint": {
+      "source": "solana-rpc-mint",
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "program": "spl-token",
+      "extensions": [],
+      "permanent_delegate": null,
+      "transfer_hook_program": null,
+      "transfer_hook_authority": null,
+      "pausable": false,
+      "paused": null,
+      "non_transferable": false,
+      "default_account_state": null,
+      "transfer_fee_bps": null,
+      "transfer_fee_authority": null,
+      "note": null
+    },
+    "rugcheck": {
+      "source": "rugcheck",
+      "lp_locked_pct": 33.95849409937672,
+      "lp_markets_used": 928,
+      "top10_raw_pct": 41.952153267489784,
+      "top10_ex_pool_pct": 41.87634870706307,
+      "holders_excluded": 1,
+      "score_normalised": 1.0,
+      "total_market_liquidity": 11230836.17581838,
+      "token_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "burned_pct": 99.99999999999999,
+      "locked_usd": 3813822.840075952,
+      "lockers_present": true,
+      "lockers_count": 8,
+      "time_locked_usd": 0.0,
+      "expired_lock_usd": 0.0,
+      "no_expiry_lock_usd": 3811468.642770459,
+      "earliest_unlock_ts": null,
+      "soon_unlock_usd": 0.0,
+      "insider_total_pct": 400.77163815651573,
+      "insider_networks_count": 3,
+      "metadata_mutable": false
+    }
+  },
+  "PYUSD": {
+    "token": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
+    "verdict": "fail",
+    "rules": [
+      {
+        "rule": "mint_authority",
+        "status": "pass",
+        "reason": "mint authority revoked"
+      },
+      {
+        "rule": "freeze_authority",
+        "status": "pass",
+        "reason": "freeze authority revoked"
+      },
+      {
+        "rule": "top10_holders",
+        "status": "fail",
+        "reason": "top-10 holders 85.2% (>30%; GT figure may include pools)"
+      },
+      {
+        "rule": "dev_holding",
+        "status": "unknown",
+        "reason": "developer holding missing"
+      },
+      {
+        "rule": "liquidity",
+        "status": "unknown",
+        "reason": "reserve_in_usd missing"
+      },
+      {
+        "rule": "pool_age",
+        "status": "unknown",
+        "reason": "pool_created_at missing/unparseable"
+      },
+      {
+        "rule": "buy_sell_ratio",
+        "status": "unknown",
+        "reason": "h24 buys/sells missing or sells=0"
+      },
+      {
+        "rule": "lp_locked",
+        "status": "unknown",
+        "reason": "LP lock % unavailable (not in GT public info; RugCheck fetch failed, no markets, or field absent)"
+      },
+      {
+        "rule": "token2022_extensions",
+        "status": "fail",
+        "reason": "Token-2022 dangerous extension(s): permanent delegate set (can move/burn holder tokens) (extensions: mintCloseAuthority, permanentDelegate, transferFeeConfig, confidentialTransferMint, confidentialTransferFeeConfig, transferHook, metadataPointer, tokenMetadata; Solana RPC)"
+      },
+      {
+        "rule": "lp_lock_quality",
+        "status": "unknown",
+        "reason": "LP lock quality unavailable (RugCheck LP data missing)"
+      },
+      {
+        "rule": "insider_network",
+        "status": "unknown",
+        "reason": "insider network data unavailable (RugCheck field absent)"
+      },
+      {
+        "rule": "mutable_metadata",
+        "status": "warn",
+        "reason": "metadata mutable (update authority live \u2014 name/symbol/image can be rewritten; RugCheck)"
+      }
+    ],
+    "symbol": "PYUSD",
+    "mint": {
+      "source": "solana-rpc-mint",
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "program": "token-2022",
+      "extensions": [
+        "mintCloseAuthority",
+        "permanentDelegate",
+        "transferFeeConfig",
+        "confidentialTransferMint",
+        "confidentialTransferFeeConfig",
+        "transferHook",
+        "metadataPointer",
+        "tokenMetadata"
+      ],
+      "permanent_delegate": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk",
+      "transfer_hook_program": null,
+      "transfer_hook_authority": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk",
+      "pausable": false,
+      "paused": null,
+      "non_transferable": false,
+      "default_account_state": null,
+      "transfer_fee_bps": 0,
+      "transfer_fee_authority": "2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk",
+      "note": null
+    },
+    "rugcheck": {
+      "source": "rugcheck",
+      "lp_locked_pct": null,
+      "lp_markets_used": 0,
+      "top10_raw_pct": null,
+      "top10_ex_pool_pct": null,
+      "holders_excluded": 0,
+      "score_normalised": 1.0,
+      "total_market_liquidity": 0.0,
+      "token_program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "burned_pct": null,
+      "locked_usd": 0,
+      "lockers_present": false,
+      "lockers_count": 0,
+      "time_locked_usd": 0.0,
+      "expired_lock_usd": 0.0,
+      "no_expiry_lock_usd": 0.0,
+      "earliest_unlock_ts": null,
+      "soon_unlock_usd": 0.0,
+      "insider_total_pct": null,
+      "insider_networks_count": 0,
+      "metadata_mutable": true
+    }
+  }
+}

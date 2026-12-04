@@ -1,0 +1,686 @@
+"""Solana token vetting rules, pass / warn / fail with reasons.
+
+Thresholds researched 2026-12-04. Sources:
+- solcheck flag table (dev.to, "Build a 60-second Solana memecoin risk
+  checker in Python with free APIs"): mint/freeze revoked; top-10 ex
+  pools <=15% green / 15-30% yellow / >30% red; dev <=3% / 3-10% /
+  >10%; LP locked >=90% / 50-90% / <50%; extra yellows: on pump.fun
+  curve, liquidity < $10k after migration, buy/sell ratio > 8,
+  age < 1h, serial launcher (>3 other tokens).
+- j.tools "How to Spot a Solana Rug Pull (8 Checks)": mint authority
+  None, freeze authority None, LP burned/locked, top-10 < 30% healthy
+  (30-50% watch, 50%+ high risk), deployer history, real volume,
+  metadata immutable, stage known. Three reds = walk away.
+- Coinvote rug-pull checker: top-10 >= 30% (pools/burns excluded) is a
+  red flag; LP < 90% locked/burned caution, < 50% high risk.
+
+Elysium (BLIP) equivalents: liquidity/volume >= $1,000 floor, strict
+all-criteria pass, EOA-not-contract checks. Solana replaces the EOA/
+contract checks with mint/freeze authority (SPL mint account), and adds
+LP burn/lock % (Raydium/pump.fun) which has no Elysium equivalent.
+
+Field availability (spike-verified 2026-12-04):
+- GeckoTerminal public token/info: mint_authority ("yes"/"no"? see
+  note), freeze_authority, holders.distribution_percentage.top_10,
+  developer_holding_percentage, gt_score, is_honeypot.
+  NOTE: GT top_10 distribution may include pool/exchange accounts;
+  it is treated as an upper bound (reason string says so) unless the
+  RugCheck ex-pool figure below is available.
+- LP locked % is NOT in GT public info. RugCheck (public API, keyless,
+  verified 2026-12-04) provides per-market lp.lpLockedPct; the
+  liquidity-weighted token figure comes from
+  tailscout.rugcheck_client. The lp_locked rule uses it when present
+  and returns "unknown" only when RugCheck is unavailable or the
+  field is absent. Unknown is never silently treated as pass.
+- Ex-pool top-10: RugCheck topHolders (owners) minus knownAccounts
+  of type AMM/LOCKER/BURN and market accounts. When available the
+  top10 rule verdict uses the ex-pool figure and reports both
+  numbers; otherwise it falls back to the GT upper bound.
+
+Gap-closing rules added 2026-12-04 (risk-references-2026-12-04.md):
+- token2022_extensions (R5/R1): mint account via Solana RPC
+  (tailscout.mint_client). FAIL on permanent delegate, transfer
+  hook, pausable, non-transferable, default-frozen; transfer fee
+  >0 bps WARN, >1000 bps (10%) FAIL, the 10% line is a PROPOSAL
+  (sources say "near-total"/"very high" without a number).
+- lp_lock_quality (R2): burned vs time-locked vs expiry from
+  RugCheck lockers + per-market LP supply burn. PASS only if burned
+  or earliest unlock > 90 days (90-day line is a PROPOSAL, sources
+  say "meaningful duration"/"3+ months minimum"); FAIL if a material
+  share (>25% of locked USD, PROPOSAL materiality) unlocks within
+  7 days or already expired, or locked < 50%.
+- insider_network (R3): RugCheck insiderNetworks currentHolding as
+  % of supply. <=10% pass / 10-30% warn / >30% fail, PROPOSAL
+  thresholds aligned with the top-10 bands (sources define network
+  types, no holder-share cutoffs).
+- mutable_metadata (R7): RugCheck tokenMeta.mutable, WARN when the
+  update authority is live (supported as warn-level; BONK is the
+  counterexample against FAIL).
+
+Gap-closing round 2 (risk-references-round2-2026-12-04.md):
+- wash_proxy: 24h volume / liquidity from GT pool data. WARN >50x
+  (Birdeye flag line; MemeSonar penalty line), FAIL >200x (MemeSonar
+  hard-warn line). Sourced thresholds. Wash flow is balanced, the
+  opposite signature of buy_sell_ratio, this catches turnover
+  inflation, not per-wallet churn.
+- single_sided_pool: evaluated pool's per-side reserves from
+  RugCheck markets[].lp baseUSD/quoteUSD (GT pool attrs carry no
+  per-side reserves). FAIL when one side is 0 (LIBRA pattern, two
+  independent write-ups) or <0.1% of combined USD (PROPOSAL
+  near-zero line). UNKNOWN when the evaluated pool is not in
+  RugCheck markets.
+- lp_lock_permissions: lock cancel/recipient-change permissions are
+  NOT exposed by RugCheck (locker entries carry only type +
+  unlockDate + usdcLocked; verified live 2026-12-04). The rule
+  therefore reports UNKNOWN for permissions and surfaces what IS
+  exposed: locker types + cliff concentration (share of locker USD
+  unlocking on a single date; >50% WARN, PROPOSAL line). Burned LP
+  PASSes (no lock permissions apply). Permissions themselves need a
+  locker-program account read, not fabricated here.
+- pool_provenance: pump.fun graduation (BondingCurve complete) or
+  burned LP PASSes; a non-graduated pool with LP locked <90% WARNs
+  (Dexsnipe: 68% of hand-opened pools fully withdrawn; Andy's trace:
+  manual PumpSwap pools are the rug vehicle). Non-pump.fun tokens
+  with LP >=90% but no burn evidence stay UNKNOWN, origin cannot
+  be verified from curve stage alone.
+- token2022_latent_authority: Token-2022 extensions in a benign
+  current state but with a live set-authority (transfer hook with
+  null programId, transfer fee 0 bps with fee authority) WARN,
+  the dangerous state can be switched on later (Solana Compass
+  pre-installed-at-0% pattern; BERN fee mutability). Active
+  dangerous states are assessed by token2022_extensions, not here.
+  DefaultAccountState needs no latent check: its update authority
+  is the mint freeze authority, already covered by freeze_authority.
+Still uncovered (honest gaps): bundle still-held share
+(needs slot-level launch trace), dev-already-sold (needs creator
+trade history), per-wallet wash churn (needs trade stream), lock
+cancel/recipient permissions (needs locker-program account reads).
+
+Creator history (round 3, risk-references-round2 §2):
+- creator_history: prior pump.fun launches of the PAYING wallet
+  (tailscout.creator_client; pumpdata.fun /free/launch point-in-time
+  record, RugCheck creatorTokens when populated, Solana RPC
+  creation-tx payer + pumpdata deployer record as fallback).
+  PASS 0-5 prior, WARN 6-19, FAIL 20+ (supported: MemeSonar
+  2x-rate cliff 16.8% -> 1.4% at 20+; MantuaMetrics serial >=10
+  with 83% rug behavior) or any prior confirmed rug (supported:
+  MemeAssist blacklist practice, no live source probed exposes a
+  per-creator rug flag yet, so that branch is dormant, never
+  fabricated). UNKNOWN when the payer/count is unresolvable
+  (non-pump.fun tokens have no deployer record).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+PASS, WARN, FAIL, UNKNOWN = "pass", "warn", "fail", "unknown"
+
+
+@dataclass
+class RuleResult:
+    rule: str
+    status: str
+    reason: str
+
+
+@dataclass
+class Verdict:
+    token: str
+    results: list[RuleResult] = field(default_factory=list)
+
+    @property
+    def overall(self) -> str:
+        statuses = {r.status for r in self.results}
+        if FAIL in statuses:
+            return FAIL
+        if WARN in statuses or UNKNOWN in statuses:
+            return WARN
+        return PASS
+
+    def to_dict(self) -> dict:
+        return {
+            "token": self.token,
+            "verdict": self.overall,
+            "rules": [
+                {"rule": r.rule, "status": r.status, "reason": r.reason}
+                for r in self.results
+            ],
+        }
+
+
+def _f(value) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _authority_revoked(value) -> bool | None:
+    """GT info encodes authority as 'yes'/'no' strings or null.
+
+    'yes' = authority still active (USDC spike: mint_authority='yes').
+    None/null = revoked. Returns True if revoked, False if active,
+    None if the field is missing/unparseable.
+    """
+    if value is None:
+        return True
+    if isinstance(value, bool):
+        return not value
+    s = str(value).strip().lower()
+    if s in ("yes", "true", "active"):
+        return False
+    if s in ("no", "false", "none", "revoked", ""):
+        return True
+    return None
+
+
+def _rc(rugcheck, key: str):
+    """Read a field from a RugCheckData object or a plain dict."""
+    if rugcheck is None:
+        return None
+    if isinstance(rugcheck, dict):
+        return rugcheck.get(key)
+    return getattr(rugcheck, key, None)
+
+
+def _mf(mint, key: str):
+    """Read a field from a MintData object or a plain dict."""
+    return _rc(mint, key)
+
+
+def evaluate(pool: dict, info: dict, now: datetime | None = None,
+             rugcheck=None, mint=None, curve_stage: str | None = None,
+             dex_id: str | None = None, creator=None) -> Verdict:
+    """Apply all rules.
+
+    `pool` = pool attributes, `info` = token/info attributes,
+    `rugcheck` = RugCheckData (or dict with lp_locked_pct /
+    top10_ex_pool_pct / top10_raw_pct / burned_pct / lockers fields /
+    insider_total_pct / metadata_mutable / market_pubkeys /
+    single_sided_pools / near_single_sided_pools / cliff_share_pct /
+    locker_types) or None when unavailable,
+    `mint` = MintData (or dict with program / extension fields) or
+    None when the mint account was not fetched,
+    `curve_stage` = pump.fun BondingCurve stage (on_curve /
+    graduated / not_pumpfun / unknown) or None when not checked,
+    `dex_id` = GT dex relationship id (e.g. "pumpswap", "raydium")
+    or None,
+    `creator` = CreatorData (or dict with payer_wallet /
+    prior_launches / prior_graduations / prior_rug / source / note)
+    or None when creator history was not fetched.
+    """
+    now = now or datetime.now(timezone.utc)
+    token = info.get("address") or pool.get("address") or "?"
+    v = Verdict(token=token)
+
+    # 1-2. Mint / freeze authority (SPL mint account; solcheck + j.tools #1,#2)
+    for key, label in (("mint_authority", "mint authority"),
+                       ("freeze_authority", "freeze authority")):
+        revoked = _authority_revoked(info.get(key)) if key in info else None
+        if revoked is True:
+            v.results.append(RuleResult(key, PASS, f"{label} revoked"))
+        elif revoked is False:
+            v.results.append(RuleResult(key, FAIL, f"{label} ACTIVE (dev can {'print tokens' if key == 'mint_authority' else 'freeze wallets'})"))
+        else:
+            v.results.append(RuleResult(key, UNKNOWN, f"{label} field missing"))
+
+    # 3. Top-10 holder concentration (solcheck: <=15 pass, 15-30 warn, >30 fail)
+    # Prefer RugCheck ex-pool figure; fall back to GT upper bound.
+    dist = (info.get("holders") or {}).get("distribution_percentage") or {}
+    gt_top10 = _f(dist.get("top_10"))
+    rc_ex = _f(_rc(rugcheck, "top10_ex_pool_pct"))
+    rc_raw = _f(_rc(rugcheck, "top10_raw_pct"))
+    if rc_ex is not None:
+        both = f"top-10 ex-pool {rc_ex:.1f}% (RugCheck owners)"
+        if gt_top10 is not None:
+            both += f"; GT {gt_top10:.1f}% incl. pools (upper bound)"
+        elif rc_raw is not None:
+            both += f"; RugCheck raw {rc_raw:.1f}%"
+        if rc_ex > 30:
+            v.results.append(RuleResult("top10_holders", FAIL, f"{both} (>30%)"))
+        elif rc_ex > 15:
+            v.results.append(RuleResult("top10_holders", WARN, f"{both} (15-30%)"))
+        else:
+            v.results.append(RuleResult("top10_holders", PASS, f"{both} (<=15%)"))
+    elif gt_top10 is None:
+        v.results.append(RuleResult("top10_holders", UNKNOWN, "holder distribution missing"))
+    elif gt_top10 > 30:
+        v.results.append(RuleResult("top10_holders", FAIL, f"top-10 holders {gt_top10:.1f}% (>30%; GT figure may include pools)"))
+    elif gt_top10 > 15:
+        v.results.append(RuleResult("top10_holders", WARN, f"top-10 holders {gt_top10:.1f}% (15-30%; GT figure may include pools)"))
+    else:
+        v.results.append(RuleResult("top10_holders", PASS, f"top-10 holders {gt_top10:.1f}% (<=15%; GT figure may include pools)"))
+
+    # 4. Developer holding (solcheck: <=3 pass, 3-10 warn, >10 fail)
+    dev = _f(info.get("developer_holding_percentage"))
+    if dev is None:
+        v.results.append(RuleResult("dev_holding", UNKNOWN, "developer holding missing"))
+    elif dev > 10:
+        v.results.append(RuleResult("dev_holding", FAIL, f"dev holds {dev:.1f}% (>10%)"))
+    elif dev > 3:
+        v.results.append(RuleResult("dev_holding", WARN, f"dev holds {dev:.1f}% (3-10%)"))
+    else:
+        v.results.append(RuleResult("dev_holding", PASS, f"dev holds {dev:.1f}% (<=3%)"))
+
+    # 5. Liquidity floor (solcheck yellow < $10k post-migration; Elysium floor $1k)
+    reserve = _f(pool.get("reserve_in_usd"))
+    if reserve is None:
+        v.results.append(RuleResult("liquidity", UNKNOWN, "reserve_in_usd missing"))
+    elif reserve < 1000:
+        v.results.append(RuleResult("liquidity", FAIL, f"liquidity ${reserve:,.0f} (< $1,000 floor)"))
+    elif reserve < 10000:
+        v.results.append(RuleResult("liquidity", WARN, f"liquidity ${reserve:,.0f} (< $10,000)"))
+    else:
+        v.results.append(RuleResult("liquidity", PASS, f"liquidity ${reserve:,.0f}"))
+
+    # 6. Pool age (solcheck yellow < 1h)
+    created_raw = pool.get("pool_created_at")
+    age_h = None
+    if created_raw:
+        try:
+            created = datetime.fromisoformat(str(created_raw).replace("Z", "+00:00"))
+            age_h = (now - created).total_seconds() / 3600
+        except ValueError:
+            age_h = None
+    if age_h is None:
+        v.results.append(RuleResult("pool_age", UNKNOWN, "pool_created_at missing/unparseable"))
+    elif age_h < 1:
+        v.results.append(RuleResult("pool_age", WARN, f"pool age {age_h:.1f}h (< 1h)"))
+    else:
+        v.results.append(RuleResult("pool_age", PASS, f"pool age {age_h:.1f}h"))
+
+    # 7. Buy/sell ratio h24 (solcheck yellow > 8: possible wash/bots)
+    tx = (pool.get("transactions") or {}).get("h24") or {}
+    buys, sells = _f(tx.get("buys")), _f(tx.get("sells"))
+    if buys is None or sells is None or sells == 0:
+        v.results.append(RuleResult("buy_sell_ratio", UNKNOWN, "h24 buys/sells missing or sells=0"))
+    else:
+        ratio = buys / sells
+        if ratio > 8:
+            v.results.append(RuleResult("buy_sell_ratio", WARN, f"buy/sell ratio {ratio:.1f} (> 8, possible wash)"))
+        else:
+            v.results.append(RuleResult("buy_sell_ratio", PASS, f"buy/sell ratio {ratio:.1f}"))
+
+    # 8. LP locked %, RugCheck liquidity-weighted figure when present
+    # (solcheck: >=90 pass, 50-90 warn, <50 fail). GT has no LP-lock field.
+    lp = _f(_rc(rugcheck, "lp_locked_pct"))
+    lp_source = "RugCheck"
+    if lp is None:
+        lp = _f(info.get("lp_locked_percentage"))
+        lp_source = "token info"
+    if lp is None:
+        v.results.append(RuleResult(
+            "lp_locked", UNKNOWN,
+            "LP lock % unavailable (not in GT public info; RugCheck fetch "
+            "failed, no markets, or field absent)"))
+    elif lp < 50:
+        v.results.append(RuleResult("lp_locked", FAIL, f"LP locked {lp:.1f}% (<50%; {lp_source})"))
+    elif lp < 90:
+        v.results.append(RuleResult("lp_locked", WARN, f"LP locked {lp:.1f}% (50-90%; {lp_source})"))
+    else:
+        v.results.append(RuleResult("lp_locked", PASS, f"LP locked {lp:.1f}% (>=90%; {lp_source})"))
+
+    # 9. Token-2022 extensions (R5/R1), mint account via Solana RPC.
+    program = _mf(mint, "program")
+    if mint is None or program is None:
+        v.results.append(RuleResult(
+            "token2022_extensions", UNKNOWN,
+            "mint account not fetched (Solana RPC unavailable or --no-rpc)"))
+    elif program == "spl-token":
+        v.results.append(RuleResult(
+            "token2022_extensions", PASS,
+            "classic SPL Token mint (no Token-2022 extensions; Solana RPC)"))
+    elif program != "token-2022":
+        v.results.append(RuleResult(
+            "token2022_extensions", UNKNOWN,
+            f"mint owned by unexpected program {program}"))
+    else:
+        fails: list[str] = []
+        if _mf(mint, "permanent_delegate"):
+            fails.append("permanent delegate set (can move/burn holder tokens)")
+        if _mf(mint, "transfer_hook_program"):
+            fails.append("transfer hook program set (sells can be blocked)")
+        if _mf(mint, "pausable"):
+            fails.append("pausable" + (" and currently paused"
+                                       if _mf(mint, "paused") else
+                                       " (authority can pause transfers)"))
+        if _mf(mint, "non_transferable"):
+            fails.append("non-transferable (permanent honeypot)")
+        if _mf(mint, "default_account_state") == "frozen":
+            fails.append("default account state frozen (new accounts frozen)")
+        fee_bps = _mf(mint, "transfer_fee_bps")
+        fee_bps = int(fee_bps) if isinstance(fee_bps, (int, float)) else None
+        if fee_bps is not None and fee_bps > 1000:
+            fails.append(f"transfer fee {fee_bps} bps (>10% PROPOSAL line)")
+        exts = ", ".join(_mf(mint, "extensions") or []) or "none listed"
+        if fails:
+            v.results.append(RuleResult(
+                "token2022_extensions", FAIL,
+                "Token-2022 dangerous extension(s): " + "; ".join(fails)
+                + f" (extensions: {exts}; Solana RPC)"))
+        elif fee_bps:
+            v.results.append(RuleResult(
+                "token2022_extensions", WARN,
+                f"Token-2022 transfer fee {fee_bps} bps "
+                f"({fee_bps / 100:.2f}%; extensions: {exts}; Solana RPC)"))
+        else:
+            v.results.append(RuleResult(
+                "token2022_extensions", PASS,
+                f"Token-2022 mint, no dangerous extensions "
+                f"(extensions: {exts}; Solana RPC)"))
+
+    # 10. LP lock quality (R2), burned vs time-locked vs expiry.
+    # PASS: burned, or locked >=90% with earliest unlock >90 days
+    # (PROPOSAL line). FAIL: locked <50%, or >25% of locked USD
+    # (PROPOSAL materiality) expired / unlocking within 7 days.
+    burned = _f(_rc(rugcheck, "burned_pct"))
+    locked_usd = _f(_rc(rugcheck, "locked_usd")) or 0.0
+    soon_usd = _f(_rc(rugcheck, "soon_unlock_usd")) or 0.0
+    expired_usd = _f(_rc(rugcheck, "expired_lock_usd")) or 0.0
+    lockers_present = bool(_rc(rugcheck, "lockers_present"))
+    earliest_ts = _rc(rugcheck, "earliest_unlock_ts")
+    earliest_days = None
+    if isinstance(earliest_ts, (int, float)) and earliest_ts > 0:
+        earliest_days = (earliest_ts - now.timestamp()) / 86400
+    if lp is None:
+        v.results.append(RuleResult(
+            "lp_lock_quality", UNKNOWN,
+            "LP lock quality unavailable (RugCheck LP data missing)"))
+    elif lp < 50:
+        v.results.append(RuleResult(
+            "lp_lock_quality", FAIL,
+            f"LP locked {lp:.1f}% (<50%), no meaningful lock"))
+    elif locked_usd > 0 and soon_usd / locked_usd > 0.25:
+        v.results.append(RuleResult(
+            "lp_lock_quality", FAIL,
+            f"${soon_usd:,.0f} of ${locked_usd:,.0f} locked LP already "
+            f"expired or unlocking within 7 days "
+            f"({soon_usd / locked_usd * 100:.0f}% > 25% PROPOSAL materiality; "
+            "RugCheck lockers)"))
+    elif not lockers_present and burned is None:
+        v.results.append(RuleResult(
+            "lp_lock_quality", UNKNOWN,
+            "lockers/burn data absent, lock quality unverifiable"))
+    elif lp >= 90 and burned is not None and burned >= 0.9 * lp:
+        v.results.append(RuleResult(
+            "lp_lock_quality", PASS,
+            f"LP burned {burned:.1f}% of supply vs locked {lp:.1f}% "
+            "(burned = permanent; RugCheck)"))
+    elif (lp >= 90 and earliest_days is not None and earliest_days > 90
+          and expired_usd == 0):
+        v.results.append(RuleResult(
+            "lp_lock_quality", PASS,
+            f"LP locked {lp:.1f}%, earliest unlock in {earliest_days:.0f} days "
+            "(>90-day PROPOSAL line; RugCheck lockers)"))
+    elif earliest_days is not None and earliest_days <= 90:
+        v.results.append(RuleResult(
+            "lp_lock_quality", WARN,
+            f"LP locked {lp:.1f}% but earliest unlock in "
+            f"{max(earliest_days, 0):.0f} days (<=90-day PROPOSAL line; "
+            "RugCheck lockers)"))
+    elif expired_usd > 0:
+        v.results.append(RuleResult(
+            "lp_lock_quality", WARN,
+            f"LP locked {lp:.1f}% but ${expired_usd:,.0f} of locks already "
+            "expired (unlockable now; RugCheck lockers)"))
+    else:
+        v.results.append(RuleResult(
+            "lp_lock_quality", WARN,
+            f"LP locked {lp:.1f}% but lock mechanism unverified "
+            "(no burn evidence, no future unlock recorded; RugCheck)"))
+
+    # 11. Insider/cluster networks (R3), RugCheck insiderNetworks
+    # currentHolding as % of supply. Bands are PROPOSAL thresholds.
+    insider = _f(_rc(rugcheck, "insider_total_pct"))
+    if insider is None:
+        v.results.append(RuleResult(
+            "insider_network", UNKNOWN,
+            "insider network data unavailable (RugCheck field absent)"))
+    elif insider > 30:
+        overlap = (" (>100%: RugCheck network accounting overlaps, "
+                   "read as heavy clustering, not a literal share)"
+                   if insider > 100 else "")
+        v.results.append(RuleResult(
+            "insider_network", FAIL,
+            f"insider networks hold {insider:.1f}% of supply{overlap} "
+            "(>30% PROPOSAL line; RugCheck)"))
+    elif insider > 10:
+        v.results.append(RuleResult(
+            "insider_network", WARN,
+            f"insider networks hold {insider:.1f}% of supply "
+            "(10-30% PROPOSAL band; RugCheck)"))
+    else:
+        v.results.append(RuleResult(
+            "insider_network", PASS,
+            f"insider networks hold {insider:.1f}% of supply "
+            "(<=10% PROPOSAL line; RugCheck)"))
+
+    # 12. Mutable metadata (R7), RugCheck tokenMeta.mutable.
+    mutable = _rc(rugcheck, "metadata_mutable")
+    if not isinstance(mutable, bool):
+        v.results.append(RuleResult(
+            "mutable_metadata", UNKNOWN,
+            "metadata mutability unavailable (RugCheck tokenMeta absent)"))
+    elif mutable:
+        v.results.append(RuleResult(
+            "mutable_metadata", WARN,
+            "metadata mutable (update authority live, name/symbol/image "
+            "can be rewritten; RugCheck)"))
+    else:
+        v.results.append(RuleResult(
+            "mutable_metadata", PASS,
+            "metadata immutable (RugCheck)"))
+
+    # 13. Wash proxy (round 2): 24h volume / liquidity turnover.
+    # WARN >50x (Birdeye flag; MemeSonar penalty), FAIL >200x
+    # (MemeSonar hard-warn). GT pool attrs already fetched.
+    vol_raw = pool.get("volume_usd")
+    vol_h24 = _f(vol_raw.get("h24")) if isinstance(vol_raw, dict) else _f(vol_raw)
+    if vol_h24 is None or reserve is None or reserve <= 0:
+        v.results.append(RuleResult(
+            "wash_proxy", UNKNOWN,
+            "24h volume or liquidity missing, turnover unverifiable"))
+    else:
+        turnover = vol_h24 / reserve
+        partial = " (pool <24h: partial window)" if age_h is not None and age_h < 24 else ""
+        if turnover > 200:
+            v.results.append(RuleResult(
+                "wash_proxy", FAIL,
+                f"24h volume/liquidity {turnover:.0f}x (>200x hard-warn line; "
+                f"wash-turnover inflation{partial}; GeckoTerminal)"))
+        elif turnover > 50:
+            v.results.append(RuleResult(
+                "wash_proxy", WARN,
+                f"24h volume/liquidity {turnover:.0f}x (>50x flag line; "
+                f"possible wash turnover{partial}; GeckoTerminal)"))
+        else:
+            v.results.append(RuleResult(
+                "wash_proxy", PASS,
+                f"24h volume/liquidity {turnover:.1f}x (<=50x; GeckoTerminal)"))
+
+    # 14. Single-sided pool (round 2): per-side reserves of the
+    # evaluated pool from RugCheck markets[].lp baseUSD/quoteUSD.
+    pool_addr = pool.get("address")
+    single = _rc(rugcheck, "single_sided_pools") or []
+    near = _rc(rugcheck, "near_single_sided_pools") or []
+    market_pubkeys = _rc(rugcheck, "market_pubkeys") or []
+    if rugcheck is None or not pool_addr:
+        v.results.append(RuleResult(
+            "single_sided_pool", UNKNOWN,
+            "per-side pool reserves unavailable (RugCheck markets missing)"))
+    elif pool_addr in single:
+        v.results.append(RuleResult(
+            "single_sided_pool", FAIL,
+            "evaluated pool holds no reserve on one side (single-sided; "
+            "LIBRA pattern; RugCheck markets)"))
+    elif pool_addr in near:
+        v.results.append(RuleResult(
+            "single_sided_pool", FAIL,
+            "evaluated pool one side <0.1% of combined reserve "
+            "(near-single-sided, PROPOSAL near-zero line; RugCheck markets)"))
+    elif pool_addr in market_pubkeys:
+        v.results.append(RuleResult(
+            "single_sided_pool", PASS,
+            "both pool sides hold reserves (RugCheck markets)"))
+    else:
+        v.results.append(RuleResult(
+            "single_sided_pool", UNKNOWN,
+            "evaluated pool not in RugCheck markets, side reserves "
+            "unverifiable"))
+
+    # Shared burned-cover test (mirrors lp_lock_quality PASS logic):
+    # burned LP has no lock permissions and no pull provenance risk.
+    burned_cover = (lp is not None and lp >= 90 and burned is not None
+                    and burned >= 0.9 * lp)
+
+    # 15. LP lock permissions (round 2): RugCheck does NOT expose
+    # cancel/recipient-change permissions, report UNKNOWN honestly,
+    # surface locker types + cliff concentration instead.
+    cliff = _f(_rc(rugcheck, "cliff_share_pct"))
+    locker_types = _rc(rugcheck, "locker_types") or []
+    types_txt = ", ".join(str(t) for t in locker_types) or "none listed"
+    if burned_cover:
+        v.results.append(RuleResult(
+            "lp_lock_permissions", PASS,
+            f"LP burned {burned:.1f}%, no lock permissions apply (RugCheck)"))
+    elif lockers_present:
+        if cliff is not None and cliff > 50:
+            v.results.append(RuleResult(
+                "lp_lock_permissions", WARN,
+                f"{cliff:.0f}% of locked USD unlocks on a single date "
+                f"(cliff, >50% PROPOSAL line); cancel/recipient-change "
+                f"permissions not exposed by RugCheck, unverifiable "
+                f"(locker types: {types_txt})"))
+        else:
+            cliff_txt = f"{cliff:.0f}%" if cliff is not None else "unknown"
+            v.results.append(RuleResult(
+                "lp_lock_permissions", UNKNOWN,
+                f"lock cancel/recipient-change permissions not exposed by "
+                f"RugCheck, unverifiable (locker types: {types_txt}; "
+                f"cliff share {cliff_txt})"))
+    else:
+        v.results.append(RuleResult(
+            "lp_lock_permissions", UNKNOWN,
+            "no locker data, lock permissions unverifiable"))
+
+    # 16. Pool provenance (round 2): launchpad graduation vs manual.
+    if curve_stage == "graduated":
+        v.results.append(RuleResult(
+            "pool_provenance", PASS,
+            "pump.fun graduation (BondingCurve complete=true; migration "
+            "burns LP; Solana RPC)"))
+    elif burned_cover:
+        v.results.append(RuleResult(
+            "pool_provenance", PASS,
+            f"LP burned {burned:.1f}% (graduation-equivalent; RugCheck)"))
+    elif curve_stage == "on_curve":
+        v.results.append(RuleResult(
+            "pool_provenance", UNKNOWN,
+            "still on bonding curve, no AMM pool provenance yet"))
+    elif curve_stage == "not_pumpfun" and lp is not None and lp < 90:
+        v.results.append(RuleResult(
+            "pool_provenance", WARN,
+            f"no launchpad-graduation provenance (dex: {dex_id or 'unknown'}) "
+            f"and LP locked {lp:.1f}% (<90%), manual-pool risk "
+            "(Dexsnipe: 68% of hand-opened pools fully withdrawn)"))
+    elif curve_stage == "not_pumpfun" and lp is not None:
+        v.results.append(RuleResult(
+            "pool_provenance", UNKNOWN,
+            f"provenance unverifiable (not a pump.fun graduation; LP "
+            f"locked {lp:.1f}% but pool origin unknown)"))
+    else:
+        v.results.append(RuleResult(
+            "pool_provenance", UNKNOWN,
+            "pool provenance unverifiable (curve stage / LP data missing)"))
+
+    # 17. Token-2022 latent authorities (round 2): benign current
+    # state + live set-authority = dangerous state can be switched
+    # on later. Active dangerous states belong to rule 9.
+    if mint is None or program is None:
+        v.results.append(RuleResult(
+            "token2022_latent_authority", UNKNOWN,
+            "mint account not fetched (Solana RPC unavailable or --no-rpc)"))
+    elif program == "spl-token":
+        v.results.append(RuleResult(
+            "token2022_latent_authority", PASS,
+            "classic SPL Token mint (no Token-2022 extensions; Solana RPC)"))
+    elif program != "token-2022":
+        v.results.append(RuleResult(
+            "token2022_latent_authority", UNKNOWN,
+            f"mint owned by unexpected program {program}"))
+    else:
+        ext_names = _mf(mint, "extensions") or []
+        latents: list[str] = []
+        if ("transferHook" in ext_names
+                and not _mf(mint, "transfer_hook_program")
+                and _mf(mint, "transfer_hook_authority")):
+            latents.append(
+                "transfer hook installed with null programId but live "
+                "authority (hook program can be set later)")
+        fee_bps_lat = _mf(mint, "transfer_fee_bps")
+        fee_bps_lat = int(fee_bps_lat) if isinstance(fee_bps_lat, (int, float)) else None
+        if ("transferFeeConfig" in ext_names and fee_bps_lat == 0
+                and _mf(mint, "transfer_fee_authority")):
+            latents.append(
+                "transfer fee 0 bps but live set-authority "
+                "(fee can be raised later)")
+        if latents:
+            v.results.append(RuleResult(
+                "token2022_latent_authority", WARN,
+                "latent Token-2022 authority: " + "; ".join(latents)
+                + " (Solana RPC)"))
+        else:
+            v.results.append(RuleResult(
+                "token2022_latent_authority", PASS,
+                "no latent (benign-state) Token-2022 authorities "
+                "(Solana RPC)"))
+
+    # 18. Creator history (round 3): prior launches of the PAYING
+    # wallet. PASS 0-5, WARN 6-19, FAIL 20+ or prior confirmed rug.
+    payer = _rc(creator, "payer_wallet")
+    payer_short = (f"{payer[:4]}…{payer[-4:]}"
+                   if isinstance(payer, str) and len(payer) > 9
+                   else (payer or "unknown payer"))
+    prior_raw = _rc(creator, "prior_launches")
+    prior = (int(prior_raw) if isinstance(prior_raw, (int, float))
+             and not isinstance(prior_raw, bool) else None)
+    prior_rug = _rc(creator, "prior_rug")
+    creator_src = _rc(creator, "source") or "creator history"
+    grads = _rc(creator, "prior_graduations")
+    grads_txt = (f", {int(grads)} graduated"
+                 if isinstance(grads, (int, float))
+                 and not isinstance(grads, bool) else "")
+    if creator is None:
+        v.results.append(RuleResult(
+            "creator_history", UNKNOWN,
+            "creator history not fetched (--no-creator or client absent)"))
+    elif prior_rug is True:
+        v.results.append(RuleResult(
+            "creator_history", FAIL,
+            f"payer {payer_short} has a prior confirmed rug "
+            f"({creator_src})"))
+    elif prior is None:
+        note = _rc(creator, "note")
+        v.results.append(RuleResult(
+            "creator_history", UNKNOWN,
+            f"creator history unavailable (payer {payer_short}; "
+            f"{creator_src}{'; ' + note if note else ''})"))
+    elif prior >= 20:
+        v.results.append(RuleResult(
+            "creator_history", FAIL,
+            f"payer {payer_short}: {prior} prior pump.fun launches"
+            f"{grads_txt} (>=20 serial-launcher line; {creator_src})"))
+    elif prior >= 6:
+        v.results.append(RuleResult(
+            "creator_history", WARN,
+            f"payer {payer_short}: {prior} prior pump.fun launches"
+            f"{grads_txt} (6-19 repeat-launcher band; {creator_src})"))
+    else:
+        v.results.append(RuleResult(
+            "creator_history", PASS,
+            f"payer {payer_short}: {prior} prior pump.fun launches"
+            f"{grads_txt} (0-5; {creator_src})"))
+
+    return v

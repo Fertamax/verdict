@@ -1,0 +1,427 @@
+{
+  "references": [
+    {
+      "title": "j.tools — What Is a Honeypot Token",
+      "url": "https://j.tools/en/blog/what-is-a-honeypot-token",
+      "type": "secondary",
+      "claim": "Solana honeypots assembled from freeze authority + Token-2022 extensions; 5-check list incl. real-holder sells and earliest-buyer behaviour",
+      "gap": "R1 honeypot",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "CryptRing — Solana honeypot tokens: what 254 mints show",
+      "url": "https://cryptring.com/learn/what-is-a-honeypot-token-solana",
+      "type": "secondary",
+      "claim": "Six mint controls counted across 254 mints (freeze, default-frozen, transfer hook, pausable...); each control has state AND an authority that can change it",
+      "gap": "R1 honeypot",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Scorplabs — Verify Locked or Burned Liquidity",
+      "url": "https://trader.scorplabs.online/blog/verify-locked-burned-liquidity-solana-memecoin",
+      "type": "secondary",
+      "claim": "Burned > long lock > short lock > unlocked; fake-lock tricks make unlocked look locked; verify LP mint holders + lock amount/expiry on-chain",
+      "gap": "R2 LP manipulation",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Saylor Innovations — How Rug Pulls Actually Work: Five Patterns",
+      "url": "https://saylorinnovations.com/guides/how-rug-pulls-actually-work/",
+      "type": "secondary",
+      "claim": "Fake lock = LP to team wallet or lock contract with undisclosed early-unlock; verify lock destination/mechanism, not the percentage",
+      "gap": "R2 LP manipulation",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "SolFoundry — Solana LP Locks Explained",
+      "url": "https://solfoundry.io/blog/what-is-liquidity-locking",
+      "type": "secondary",
+      "claim": "Meteora DAMM v2 permanent lock (position NFT flag) is the modern lock; <90% locked treated as effectively unlocked; DexScreener can lag/misrepresent",
+      "gap": "R2 LP manipulation",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "OAK — Pump.fun bonding-curve rug-pull cohort",
+      "url": "https://onchainattack.org/document/examples/2024-2025-pump-fun-bonding-curve-rug-cohort/",
+      "type": "secondary",
+      "claim": "Solidus 2025: 98.6% of pump.fun tokens collapsed; 12 wallet clusters (Rug Republic) ~82% of liquidity drains, ~20% of creations",
+      "gap": "R6 pump.fun scams",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Bitquery — Three Wallets Are Inflating Solana Volume",
+      "url": "https://bitquery.io/blog/solana-volume-numbers-are-a-lie",
+      "type": "secondary",
+      "claim": "OpenLie: 233 wallets, 40,523 trades, 96% bought AND sold same token, round-trip ratio 0.95-1.00, single funder seeded 200 bots with 0.5 SOL each",
+      "gap": "R4 wash trading",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "PumpView — How PumpView Detects Wash Trading",
+      "url": "https://www.pumpview.fun/blog/pumpview-wash-trading-detection-solana-dex",
+      "type": "secondary",
+      "claim": "Wash Score 4 signals: same-wallet round-trips 40%, top-5 wallet volume concentration 25%, repeat frequency 20%, unique wallets 15%; 50%+ = heavy wash",
+      "gap": "R4 wash trading",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "dev.to — Token-2022 Traps That Drain AI Trading Agents",
+      "url": "https://dev.to/mrwizardlyloaf/token-2022-traps-that-drain-ai-trading-agents-and-how-to-screen-them-33bo",
+      "type": "community",
+      "claim": "Dangerous extensions: permanentDelegate, transferHook, pausable, nonTransferable, defaultAccountState=frozen; readable via getAccountInfo on mint",
+      "gap": "R5 Token-2022",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "The Onchain Diary — Token-2022 Scams: 5 Extensions",
+      "url": "https://theonchaindiary.com/articles/token-2022-extensions-solana/",
+      "type": "secondary",
+      "claim": "Revoked mint/freeze says nothing about permanent delegate/transfer hook/default-frozen; separate authorities on separate extensions",
+      "gap": "R5 Token-2022",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "PumpAPI — How to filter scam tokens",
+      "url": "https://pumpapi.io/tutorials/detect_scam_tokens",
+      "type": "secondary",
+      "claim": "Extension safety table: transferFeeConfig most common Token-2022 scam; memoTransfer, cpiGuard also high risk; check tokenExtensions array",
+      "gap": "R5 Token-2022",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Scorplabs — Verify a Solana Contract Address (fake tokens)",
+      "url": "https://trader.scorplabs.online/blog/verify-solana-contract-address-fake-tokens",
+      "type": "secondary",
+      "claim": "Identity = mint address only; metadata cloneable; isMutable + live update authority = name/symbol rewritable after you looked; vanity prefixes grindable",
+      "gap": "R7 metadata spoofing",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "DolanDuck — Ticker Collisions",
+      "url": "https://dolanduck.io/blog/memecoin-ticker-collision-fake-tokens/",
+      "type": "secondary",
+      "claim": "Metadata swap: dead token renamed to impersonate trending one defeats age heuristic; age is evidence only when metadata immutable",
+      "gap": "R7 metadata spoofing",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "PumpStriker — How to Read a RugCheck Report",
+      "url": "https://pumpstriker.fun/answers/how-to-read-a-rugcheck-report",
+      "type": "secondary",
+      "claim": "RugCheck report anatomy incl. Token-2022 overview fields, Creator section (other tokens by same wallet), Insiders; hard stops list",
+      "gap": "R8 RugCheck taxonomy",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Chainlabs — LIBRA Rug Pull Re-Verified",
+      "url": "https://chainlabs.ai/insights/libra-re-verified",
+      "type": "secondary",
+      "claim": "LIBRA: mint/freeze revoked (cosmetic) yet extraction via single-sided Meteora pools; 82% supply one cluster; 74 sniper wallets bought 3.5M around tweet",
+      "gap": "R9 case studies",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "MemeAssist — Check Creator Wallet for Serial Rugs",
+      "url": "https://memeassist.com/learn/how-to-check-solana-token-creator-wallet",
+      "type": "secondary",
+      "claim": "1,837 graduations rejected for serial creators (336 with 50+ prior launches); 1 confirmed rug = permanent blacklist (53 creators)",
+      "gap": "R3 bundler/serial deployer",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "MemeSonar — 7 checks from 10,650 tokens",
+      "url": "https://memesonar.app/blog/how-to-spot-a-rug-pull",
+      "type": "secondary",
+      "claim": "2x rate by creator prior launches: first token 16.8%, 1-5: 9.2%, 6-20: 3.8%, 20+: 1.4%; dev already sold: 6.6% vs still holding 16.1%",
+      "gap": "R3 bundler/serial deployer",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Sybil detection skill (agiprolabs)",
+      "url": "https://akshatnaruka.github.io/aidentity/skills/agiprolabs-claude-trading-skills/sybil-detection/",
+      "type": "community",
+      "claim": "Thresholds: 3+ holders same funder = cluster; funding <24h before creation suspicious; identical funding amounts = automated; co-trade/bundle ratios",
+      "gap": "R3 bundler/serial deployer",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Alchemii — Transfer Mint Authority: Move vs Revoke",
+      "url": "https://www.alchemii.io/blog/transfer-mint-authority-solana",
+      "type": "secondary",
+      "claim": "SetAuthority Some(pubkey) moves authority (multisig) vs None revokes; any active authority on memecoin = yellow flag; Jupiter strict-list pass rates",
+      "gap": "R10 authority tricks",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "NFT Venue Ledger — Bonding-Curve Sniper Bundles telemetry",
+      "url": "https://nftvenueledger.com/protocols/meme-token-bonding-curve-sniper-bundles-rug-pull-telemetry",
+      "type": "community",
+      "claim": "Slot-0 Jito bundle: 25 fresh wallets buy 78% of curve supply in creation slot, fan-out 3 hops, wash-to-graduate, synchronized dump (UNVERIFIED: 403 on fetch, snippet only)",
+      "gap": "R3 bundler/serial deployer",
+      "accessed": "2026-12-04",
+      "verified": false
+    },
+    {
+      "title": "Raiden — Find Insider Wallets & Funding Clusters on Solana",
+      "url": "https://terminal.raiden.wtf/blog/solana-insider-wallets-funding-clusters",
+      "type": "secondary",
+      "claim": "Insider detection needs 3 stacked conditions: fresh wallets + shared first-funder + same-slot entry on same mint; any one alone is noise",
+      "gap": "R3 bundler/serial deployer",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "brain-ai — Solana On-Chain Forensics & Token Security Audit Handbook",
+      "url": "https://github.com/mhanafi09051998/brain-ai/blob/HEAD/skills/solana-onchain-forensics-token-audit/SKILL.md",
+      "type": "community",
+      "claim": ">30% of initial buyer cohort funded from identical parent (or same CEX hot wallet <120s) = Coordinated Cabal Cluster; insider supply >15% = critical dump risk",
+      "gap": "R3 bundler/serial deployer",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Veriql — 1,795 new Solana tokens in 7 days: 1 in 8 from repeat creator",
+      "url": "https://dev.to/veriql/we-checked-1795-new-solana-tokens-in-7-days-1-in-8-came-from-a-creator-who-had-launched-before-16l1",
+      "type": "secondary",
+      "claim": "210 of 1,587 tokens with readable pump.fun creator (13%) came from a creator with >=1 other token; max single creator 63 other tokens",
+      "gap": "R3 bundler/serial deployer",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "pumpdata.fun — How to check a pump.fun dev's history: rug and dev checkers compared",
+      "url": "https://pumpdata.fun/pump-fun-rug-checker-comparison",
+      "type": "secondary",
+      "claim": "Count the paying wallet not the creator field: they differed on 14.5% of launches in a measured day; 99% of launches by wallets with 100+ prior launches named a never-traded creator",
+      "gap": "R3 bundler/serial deployer",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "MantuaMetrics — Rugonomics: How Serial Token Deployers Game Solana's Meme Coin Boom",
+      "url": "https://paragraph.com/@mantuametrics/rugonomics-how-serial-token-deployers-game-solanas-meme-coin-boom",
+      "type": "secondary",
+      "claim": "Serial deployers (10+ tokens) were 6.5% of deployer wallets but ~17-20% of launches; 83% of their tokens showed rug behavior; >80% inactive within 24h",
+      "gap": "R3 bundler/serial deployer",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Scorp Labs — Solana Rug Check API: Automate Token Security Checks",
+      "url": "https://trader.scorplabs.online/blog/solana-rug-check-api-automate-token-security",
+      "type": "secondary",
+      "claim": "RugCheck exposes creator + creatorTokens[] but not per-token outcomes; deployer history needs an index (example: 164 tokens, 163 rugged, grade F serial_rugger)",
+      "gap": "R3 bundler/serial deployer",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Birdeye Data — Wash Trading Detector",
+      "url": "https://data.birdeye.so/docs/use-cases/risk-and-integrity/wash-trading-detector",
+      "type": "secondary",
+      "claim": "Five stacked signals flag wash: volume >~50x liquidity, high trades vs low unique wallets, buy volume almost exactly on sell volume, single owner >1/5 of traced volume, bundler/sniper float; 4-5 points = hard look",
+      "gap": "R4 wash trading",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "MemeSonar — Fake crypto volume: how to spot wash trading in 3 checks",
+      "url": "https://memesonar.app/blog/fake-volume-check",
+      "type": "secondary",
+      "claim": "Vol/liq >50x adds rug-score penalty, >200x hard warn; in 248-token sample 82% of 5-20x band halved within 3 days vs 6% for <1x band",
+      "gap": "R4 wash trading",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Andy's thoughts — Tracing an $8M/Year Solana Wash-Trading and Rug-Pull Operation",
+      "url": "https://baiqinglyu.engineer/posts/defi-rug-pulls/",
+      "type": "secondary",
+      "claim": "One actor ran 28 unlocked-LP rug-pulls in 15.5h via manual PumpSwap pools (lpLockedPct=0.0%, RugCheck normalised 52-69 vs 1-25 clean graduated); ~80 sybils washed $735k volume in 11 min before single withdraw",
+      "gap": "R4 wash trading",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Jupiter Documentation — Locking tokens transparently with Jupiter Lock",
+      "url": "https://docs.jup.ag/user-docs/guides/lock/locking-tokens",
+      "type": "official",
+      "claim": "A lock its creator can cancel offers much weaker guarantees than a fully irreversible one where both permissions (cancel, change recipient) are None; verify both on lock.jup.ag",
+      "gap": "R2 LP manipulation",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Bubblemaps — The $LIBRA Playbook: How One Cluster Drained $87 Million in a Single Hour",
+      "url": "https://blog.bubblemaps.io/the-libra-playbook-how-one-cluster-drained-87-million-in-a-single-hour/",
+      "type": "secondary",
+      "claim": "Single-sided LIBRA-only Meteora pools + simultaneous USDC/SOL removal swapped team inventory for reserves at ~zero slippage; signals: 82% supply one cluster, >$25M fees in 1 hour",
+      "gap": "R9 case studies",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Dexsnipe — Raydium new CPMM pool pull data",
+      "url": "https://www.dexsnipe.com/raydium-sniper-bot/",
+      "type": "secondary",
+      "claim": "68% of 2,570 hand-opened CPMM pools had all liquidity withdrawn (median 23 min); mint/freeze checks did not stop pulls; 86% of first-minute buys came from just 34 wallets",
+      "gap": "R2 LP manipulation",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Streamflow — Best Token Lock Platforms on Solana in 2026",
+      "url": "https://streamflow.finance/blog/best-token-lock-platforms-on-solana-in-2026",
+      "type": "secondary",
+      "claim": "Locker legitimacy checklist: who can cancel, who audited, where public can verify; Streamflow contracts immutable/audited FYEO+OPCODES, Jupiter/Meteora free open-source OtterSec/Sec3, UNCX Solana audit not confirmed",
+      "gap": "R2 LP manipulation",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Onchain Atlas — Liquidity Migration",
+      "url": "https://www.onchainatlas.org/mechanisms/liquidity-migration/",
+      "type": "secondary",
+      "claim": "Migration failure modes: migration liquidity theft and post-migration liquidity pull when LP tokens are not actually locked/burned as advertised; check LP burned vs timelocked vs unaccountable address",
+      "gap": "R2 LP manipulation",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Digital Clarity Analytics — Gone in Six Seconds: Checking a pump.fun Serial Launcher",
+      "url": "https://digitalclarityanalytics.com/case-study/pump-dev/",
+      "type": "secondary",
+      "claim": "One launcher wallet created 146,731 pump.fun coins since Aug 2025, buys 14-30% of supply in create tx, median exit 5-6 seconds; 7 operator-funded fake-buyer wallets made coins earn ~15x more",
+      "gap": "R6 pump.fun scams",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "iLoveTool4 — Best Solana Bundle Checker",
+      "url": "https://www.ilovetool4.com/solana-bundle-checker/",
+      "type": "secondary",
+      "claim": "Bundle still-held thresholds: <5% minimal, 5-15% +12pts, 15-30% +26, >=30% +38; >=25% still held across 5+ wallets = high risk; bundle = same-slot buys via Jito (up to 5 txs, tip accounts)",
+      "gap": "R6 pump.fun scams",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Streamflow — Do Volume Bots Get Pump.fun Tokens to Graduate?",
+      "url": "https://streamflow.finance/blog/pump.fun-tokens",
+      "type": "secondary",
+      "claim": "Graduation depends on net SOL in curve (~85 SOL), not raw volume; wash round-trips leak ~19 SOL per 2,000 SOL printed volume to protocol fees; 832,941-launch study: 0.198% graduated in first minutes",
+      "gap": "R6 pump.fun scams",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "LabRat — Rug School: how to spot a memecoin rug on pump.fun",
+      "url": "https://labratsol.com/learn.html",
+      "type": "secondary",
+      "claim": "QBTC bundled launch: dev sold 6.1 SOL 4s in, bundle sold at 23s, price back at launch 38 min later — while RugCheck rated it Good with no risks; one dev launched 347 coins/24h and dumped 339",
+      "gap": "R6 pump.fun scams",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "SolBundler — Solana Bundle Checker for Pump.fun Tokens",
+      "url": "https://solbundler.app/solana-bundle-checker",
+      "type": "secondary",
+      "claim": "1,300 tokens checked in 7 days: 61% bundled, median 6 wallets in block 0, 76% of bundles fully sold, 23% funded mostly from a single wallet; >15% across several wallets = coordinated launch most likely",
+      "gap": "R6 pump.fun scams",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "DEV Community — How to find the dev wallet of a pump.fun token (and verify it yourself)",
+      "url": "https://practicaldev-herokuapp-com.global.ssl.fastly.net/tdkrhuang/how-to-find-the-dev-wallet-of-a-pumpfun-token-and-verify-it-yourself-oe9",
+      "type": "community",
+      "claim": "Dev wallet = fee payer of tx containing Create; funder = SOL transfer minutes before launch; CollectCreatorFee signer proves nothing (anyone can submit it, corrected 2026-11-25)",
+      "gap": "R6 pump.fun scams",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Solana Developer Docs — Permanent Delegate",
+      "url": "https://solana.com/developers/docs/tokens/extensions/permanent-delegate",
+      "type": "official",
+      "claim": "A permanent delegate is a mint-level authority that can authorize transfers and burns for any token account; owners cannot revoke it; docs warn: reject mints with PermanentDelegate unless design accounts for it",
+      "gap": "R5 Token-2022",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Solana Developer Docs — Token Extensions overview",
+      "url": "https://solana.com/developers/docs/tokens/extensions",
+      "type": "official",
+      "claim": "Full ExtensionType enum incl. TransferFeeConfig, DefaultAccountState, PermanentDelegate, TransferHook, Pausable; most extensions cannot be added after an account is initialized",
+      "gap": "R5 Token-2022",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Solana Compass — Token Extensions (Token-2022): Every Extension Explained",
+      "url": "https://solanacompass.com/solana/tokens/token-extensions",
+      "type": "secondary",
+      "claim": "On-chain check 23 Nov 2026: PYUSD/USDG/AUSD/xStocks carry permanent delegate, BERN live transfer fee (6.9% at launch -> 2.69% read, proves mutability); new pump.fun coins had only metadata",
+      "gap": "R5 Token-2022",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Solana Bytes — TLV Layout Primer",
+      "url": "https://bytes.solrengine.org/learn/token-2022/tlv-layout-primer",
+      "type": "secondary",
+      "claim": "Bare Token-2022 mint is exactly 166 bytes; owner TokenzQd... with data len >166 has extensions; TLV entries start at offset 166 (u16 type + u16 length), type 0 = end sentinel",
+      "gap": "R5 Token-2022",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "CoinTeeth — Solana Wallets Under Attack: Scammers Instantly Burning Tokens After Purchase",
+      "url": "https://www.cointeeth.com/news/solana-wallets-under-attack-scammers-instantly-burning-tokens-after-purchase",
+      "type": "secondary",
+      "claim": "RED incident (Sep 2024): victim swapped for token with permanent delegate, balance burned 7 seconds later without holder signature; Slorg/Jupiter + Beosin/PeckShield quoted",
+      "gap": "R5 Token-2022",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Kairyx — Copycat Tokens: How to Verify the Real Contract Address",
+      "url": "https://kairyx.online/blog/copycat-tokens-verify-contract-address/",
+      "type": "secondary",
+      "claim": "Within minutes of a token trending, dozens of same-name/ticker fakes appear (same logo/description); verify mint from official site + verified X bio, cross-check at least two sources, never use address from reply/DM",
+      "gap": "R7 metadata spoofing",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Watchtower — $FCR graded LIKELY FAKE (30/100)",
+      "url": "https://watchtowersol.com/c/SssHX9EqnX/likely-fake",
+      "type": "secondary",
+      "claim": "FCR case: mint/freeze revoked, no permanent delegate, but metadata update authority still active (name/symbol/image rewriteable), Telegram-only metadata, no DexScreener pair; 2 wallets bought 100% in launch block",
+      "gap": "R7 metadata spoofing",
+      "accessed": "2026-12-04",
+      "verified": true
+    }
+  ]
+}

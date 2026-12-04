@@ -1,0 +1,86 @@
+{
+  "attribution": "Bonding-curve stage by Solana RPC (pump.fun program)",
+  "check": "known-token curve-stage end-to-end (2026-12-04)",
+  "tokens": [
+    {
+      "name": "BONK",
+      "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "result": {
+        "source": "solana-rpc-pumpfun",
+        "curve_address": "HYdTodMngpgXxJAMxqiN5E8p1SMzTy24eNM2Y3yWpuj2",
+        "stage": "not_pumpfun",
+        "complete": null,
+        "virtual_token_reserves": null,
+        "virtual_sol_reserves": null,
+        "real_token_reserves": null,
+        "real_sol_reserves": null,
+        "token_total_supply": null,
+        "layout_sane": false,
+        "account_exists": true,
+        "owner": "11111111111111111111111111111111",
+        "note": "account at curve PDA owned by 11111111111111111111111111111111, not the pump.fun program"
+      },
+      "error": null
+    },
+    {
+      "name": "WIF",
+      "mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+      "result": {
+        "source": "solana-rpc-pumpfun",
+        "curve_address": "7kAsAxtVQckxu5eoenWfyztb45pjb3raxKQEZd2ndi7J",
+        "stage": "not_pumpfun",
+        "complete": null,
+        "virtual_token_reserves": null,
+        "virtual_sol_reserves": null,
+        "real_token_reserves": null,
+        "real_sol_reserves": null,
+        "token_total_supply": null,
+        "layout_sane": false,
+        "account_exists": true,
+        "owner": "11111111111111111111111111111111",
+        "note": "account at curve PDA owned by 11111111111111111111111111111111, not the pump.fun program"
+      },
+      "error": null
+    },
+    {
+      "name": "shilling (graduated, pumpswap)",
+      "mint": "5NrUxk9uXFja6eTSnFREDuZoyqx4ggek2iafu4bgpump",
+      "result": {
+        "source": "solana-rpc-pumpfun",
+        "curve_address": "6GqgvzG41UNMyZZ7JvmKTFQmuVVUBgpdcvSdFunFGCWU",
+        "stage": "graduated",
+        "complete": true,
+        "virtual_token_reserves": 0,
+        "virtual_sol_reserves": 0,
+        "real_token_reserves": 0,
+        "real_sol_reserves": 0,
+        "token_total_supply": 1000000000000000,
+        "layout_sane": true,
+        "account_exists": true,
+        "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+        "note": null
+      },
+      "error": null
+    },
+    {
+      "name": "Jesus (fresh, pump-fun dex)",
+      "mint": "82acEAEM7F5QA5NiLWb72zYDxPC4D9gVP7tW1TGWpump",
+      "result": {
+        "source": "solana-rpc-pumpfun",
+        "curve_address": "FSudWqWRpnwgvX8BM4r6y4Z7Gkzv6mSDenZfki55rEUJ",
+        "stage": "on_curve",
+        "complete": false,
+        "virtual_token_reserves": 1897333565447594,
+        "virtual_sol_reserves": 65480395,
+        "real_token_reserves": 1617433565447594,
+        "real_sol_reserves": 799210,
+        "token_total_supply": 1000000000000000,
+        "layout_sane": true,
+        "account_exists": true,
+        "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+        "note": null
+      },
+      "error": null
+    }
+  ]
+}

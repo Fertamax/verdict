@@ -1,0 +1,353 @@
+{
+  "attribution": "Data by CoinGecko / GeckoTerminal; LP-lock and holder data by RugCheck",
+  "source": "new",
+  "network": "solana",
+  "backend": "geckoterminal-public",
+  "pools_fetched": 20,
+  "pools_evaluated": 5,
+  "pass": 0,
+  "warn": 3,
+  "fail": 2,
+  "results": [
+    {
+      "token": "8NXRik8XBt9g55bnQieqiqHMWtZQsXfLKoaY8C7Kpump",
+      "verdict": "fail",
+      "rules": [
+        {
+          "rule": "mint_authority",
+          "status": "pass",
+          "reason": "mint authority revoked"
+        },
+        {
+          "rule": "freeze_authority",
+          "status": "pass",
+          "reason": "freeze authority revoked"
+        },
+        {
+          "rule": "top10_holders",
+          "status": "fail",
+          "reason": "top-10 ex-pool 50.0% (RugCheck owners); RugCheck raw 100.0% (>30%)"
+        },
+        {
+          "rule": "dev_holding",
+          "status": "pass",
+          "reason": "dev holds 0.0% (<=3%)"
+        },
+        {
+          "rule": "liquidity",
+          "status": "warn",
+          "reason": "liquidity $1,410 (< $10,000)"
+        },
+        {
+          "rule": "pool_age",
+          "status": "warn",
+          "reason": "pool age 0.0h (< 1h)"
+        },
+        {
+          "rule": "buy_sell_ratio",
+          "status": "pass",
+          "reason": "buy/sell ratio 0.3"
+        },
+        {
+          "rule": "lp_locked",
+          "status": "pass",
+          "reason": "LP locked 100.0% (>=90%; RugCheck)"
+        }
+      ],
+      "pool_name": "BBL / SOL",
+      "pool_address": "9EzaVFitxyCdLx5CHANbHU8wX8j6JSsLYMXoRkU5Pe6V",
+      "reserve_in_usd": "1410.398",
+      "pool_created_at": "2026-12-04T07:32:46Z",
+      "gt_score": 19.74025974025974,
+      "symbol": "BBL",
+      "sources": {
+        "pools": "geckoterminal",
+        "token_info": "geckoterminal",
+        "lp_locked": "rugcheck",
+        "top10": "rugcheck-ex-pool"
+      },
+      "rugcheck": {
+        "source": "rugcheck",
+        "lp_locked_pct": 100.0,
+        "lp_markets_used": 1,
+        "top10_raw_pct": 100.0,
+        "top10_ex_pool_pct": 50.019519763021044,
+        "holders_excluded": 1,
+        "score_normalised": 43.0,
+        "total_market_liquidity": 1288.1209684722446
+      }
+    },
+    {
+      "token": "DhDpxvMkTLm5qz29WdN4b6KtLWpkS3m9MxkZ9cmUpump",
+      "verdict": "warn",
+      "rules": [
+        {
+          "rule": "mint_authority",
+          "status": "pass",
+          "reason": "mint authority revoked"
+        },
+        {
+          "rule": "freeze_authority",
+          "status": "pass",
+          "reason": "freeze authority revoked"
+        },
+        {
+          "rule": "top10_holders",
+          "status": "unknown",
+          "reason": "holder distribution missing"
+        },
+        {
+          "rule": "dev_holding",
+          "status": "pass",
+          "reason": "dev holds 0.0% (<=3%)"
+        },
+        {
+          "rule": "liquidity",
+          "status": "warn",
+          "reason": "liquidity $1,512 (< $10,000)"
+        },
+        {
+          "rule": "pool_age",
+          "status": "warn",
+          "reason": "pool age 0.0h (< 1h)"
+        },
+        {
+          "rule": "buy_sell_ratio",
+          "status": "pass",
+          "reason": "buy/sell ratio 1.0"
+        },
+        {
+          "rule": "lp_locked",
+          "status": "pass",
+          "reason": "LP locked 100.0% (>=90%; RugCheck)"
+        }
+      ],
+      "pool_name": "Quanta / SOL",
+      "pool_address": "C7zFV2GdqE5eBoLHqijqob83WKMHD3yBFtekAJZw9UHf",
+      "reserve_in_usd": "1511.8677",
+      "pool_created_at": "2026-12-04T07:32:38Z",
+      "gt_score": 21.818181818181817,
+      "symbol": "Quanta",
+      "sources": {
+        "pools": "geckoterminal",
+        "token_info": "geckoterminal",
+        "lp_locked": "rugcheck",
+        "top10": "geckoterminal-upper-bound"
+      },
+      "rugcheck": {
+        "source": "rugcheck",
+        "lp_locked_pct": 100.0,
+        "lp_markets_used": 1,
+        "top10_raw_pct": 100.0,
+        "top10_ex_pool_pct": null,
+        "holders_excluded": 1,
+        "score_normalised": 1.0,
+        "total_market_liquidity": 6.784630608519822e-08
+      }
+    },
+    {
+      "token": "FHMSouXEWWMTantJ84LBzzkfUZHUS9L86nJ7o7Z3pump",
+      "verdict": "warn",
+      "rules": [
+        {
+          "rule": "mint_authority",
+          "status": "pass",
+          "reason": "mint authority revoked"
+        },
+        {
+          "rule": "freeze_authority",
+          "status": "pass",
+          "reason": "freeze authority revoked"
+        },
+        {
+          "rule": "top10_holders",
+          "status": "pass",
+          "reason": "top-10 ex-pool 0.7% (RugCheck owners); RugCheck raw 99.0% (<=15%)"
+        },
+        {
+          "rule": "dev_holding",
+          "status": "pass",
+          "reason": "dev holds 0.0% (<=3%)"
+        },
+        {
+          "rule": "liquidity",
+          "status": "warn",
+          "reason": "liquidity $3,012 (< $10,000)"
+        },
+        {
+          "rule": "pool_age",
+          "status": "warn",
+          "reason": "pool age 0.0h (< 1h)"
+        },
+        {
+          "rule": "buy_sell_ratio",
+          "status": "pass",
+          "reason": "buy/sell ratio 1.6"
+        },
+        {
+          "rule": "lp_locked",
+          "status": "pass",
+          "reason": "LP locked 100.0% (>=90%; RugCheck)"
+        }
+      ],
+      "pool_name": "69420 / SPCX",
+      "pool_address": "8kAGWJT5KVgvVPCWVTio6CCtx54b71BvCH8m6ZhyrwpY",
+      "reserve_in_usd": "3011.6842",
+      "pool_created_at": "2026-12-04T07:32:37Z",
+      "gt_score": 2.077922077922078,
+      "symbol": "69420",
+      "sources": {
+        "pools": "geckoterminal",
+        "token_info": "geckoterminal",
+        "lp_locked": "rugcheck",
+        "top10": "rugcheck-ex-pool"
+      },
+      "rugcheck": {
+        "source": "rugcheck",
+        "lp_locked_pct": 100.0,
+        "lp_markets_used": 1,
+        "top10_raw_pct": 99.0017632034253,
+        "top10_ex_pool_pct": 0.6611290179324,
+        "holders_excluded": 1,
+        "score_normalised": 1.0,
+        "total_market_liquidity": 49.86025625091202
+      }
+    },
+    {
+      "token": "6dCfxHEsfcNUAdQN9i6ff9C8bHL14HxqDCrmNN2tpump",
+      "verdict": "fail",
+      "rules": [
+        {
+          "rule": "mint_authority",
+          "status": "pass",
+          "reason": "mint authority revoked"
+        },
+        {
+          "rule": "freeze_authority",
+          "status": "pass",
+          "reason": "freeze authority revoked"
+        },
+        {
+          "rule": "top10_holders",
+          "status": "fail",
+          "reason": "top-10 ex-pool 54.4% (RugCheck owners); RugCheck raw 99.7% (>30%)"
+        },
+        {
+          "rule": "dev_holding",
+          "status": "pass",
+          "reason": "dev holds 0.0% (<=3%)"
+        },
+        {
+          "rule": "liquidity",
+          "status": "fail",
+          "reason": "liquidity $462 (< $1,000 floor)"
+        },
+        {
+          "rule": "pool_age",
+          "status": "warn",
+          "reason": "pool age 0.0h (< 1h)"
+        },
+        {
+          "rule": "buy_sell_ratio",
+          "status": "pass",
+          "reason": "buy/sell ratio 1.2"
+        },
+        {
+          "rule": "lp_locked",
+          "status": "pass",
+          "reason": "LP locked 100.0% (>=90%; RugCheck)"
+        }
+      ],
+      "pool_name": "34% / SOL",
+      "pool_address": "4KgKGnFhvZzsNqZoNh1s5sC31wUVZKeii3amzuX7rRxx",
+      "reserve_in_usd": "462.022",
+      "pool_created_at": "2026-12-04T07:32:34Z",
+      "gt_score": 19.74025974025974,
+      "symbol": "34%",
+      "sources": {
+        "pools": "geckoterminal",
+        "token_info": "geckoterminal",
+        "lp_locked": "rugcheck",
+        "top10": "rugcheck-ex-pool"
+      },
+      "rugcheck": {
+        "source": "rugcheck",
+        "lp_locked_pct": 100.0,
+        "lp_markets_used": 1,
+        "top10_raw_pct": 99.65932436744835,
+        "top10_ex_pool_pct": 54.39734999354745,
+        "holders_excluded": 1,
+        "score_normalised": 80.0,
+        "total_market_liquidity": 1013.2998762377363
+      }
+    },
+    {
+      "token": "H7TniKPBWHLyZLeG4kg9D6mbgn5itCN12kVyLpN8pump",
+      "verdict": "warn",
+      "rules": [
+        {
+          "rule": "mint_authority",
+          "status": "pass",
+          "reason": "mint authority revoked"
+        },
+        {
+          "rule": "freeze_authority",
+          "status": "pass",
+          "reason": "freeze authority revoked"
+        },
+        {
+          "rule": "top10_holders",
+          "status": "pass",
+          "reason": "top-10 ex-pool 0.0% (RugCheck owners); RugCheck raw 100.0% (<=15%)"
+        },
+        {
+          "rule": "dev_holding",
+          "status": "pass",
+          "reason": "dev holds 0.0% (<=3%)"
+        },
+        {
+          "rule": "liquidity",
+          "status": "warn",
+          "reason": "liquidity $2,147 (< $10,000)"
+        },
+        {
+          "rule": "pool_age",
+          "status": "warn",
+          "reason": "pool age 0.0h (< 1h)"
+        },
+        {
+          "rule": "buy_sell_ratio",
+          "status": "pass",
+          "reason": "buy/sell ratio 0.9"
+        },
+        {
+          "rule": "lp_locked",
+          "status": "pass",
+          "reason": "LP locked 100.0% (>=90%; RugCheck)"
+        }
+      ],
+      "pool_name": "q-paid / SOL",
+      "pool_address": "9zJX1Wscv4bo4eZfCkM1ZXj8MzRszzUEvsd3HbLopSfQ",
+      "reserve_in_usd": "2147.1089",
+      "pool_created_at": "2026-12-04T07:32:33Z",
+      "gt_score": 21.818181818181817,
+      "symbol": "q-paid",
+      "sources": {
+        "pools": "geckoterminal",
+        "token_info": "geckoterminal",
+        "lp_locked": "rugcheck",
+        "top10": "rugcheck-ex-pool"
+      },
+      "rugcheck": {
+        "source": "rugcheck",
+        "lp_locked_pct": 100.0,
+        "lp_markets_used": 1,
+        "top10_raw_pct": 100.00000000000001,
+        "top10_ex_pool_pct": 0.0458802459601,
+        "holders_excluded": 1,
+        "score_normalised": 1.0,
+        "total_market_liquidity": 2166.2082642322453
+      }
+    }
+  ]
+}

@@ -1,0 +1,273 @@
+{
+  "attribution": "Data by CoinGecko / GeckoTerminal",
+  "source": "trending",
+  "network": "solana",
+  "backend": "geckoterminal-public",
+  "pools_fetched": 20,
+  "pools_evaluated": 5,
+  "pass": 0,
+  "warn": 3,
+  "fail": 2,
+  "results": [
+    {
+      "token": "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq",
+      "verdict": "fail",
+      "rules": [
+        {
+          "rule": "mint_authority",
+          "status": "pass",
+          "reason": "mint authority revoked"
+        },
+        {
+          "rule": "freeze_authority",
+          "status": "pass",
+          "reason": "freeze authority revoked"
+        },
+        {
+          "rule": "top10_holders",
+          "status": "fail",
+          "reason": "top-10 holders 71.0% (>30%; GT figure may include pools)"
+        },
+        {
+          "rule": "dev_holding",
+          "status": "unknown",
+          "reason": "developer holding missing"
+        },
+        {
+          "rule": "liquidity",
+          "status": "pass",
+          "reason": "liquidity $43,756"
+        },
+        {
+          "rule": "pool_age",
+          "status": "pass",
+          "reason": "pool age 639.4h"
+        },
+        {
+          "rule": "buy_sell_ratio",
+          "status": "pass",
+          "reason": "buy/sell ratio 2.8"
+        },
+        {
+          "rule": "lp_locked",
+          "status": "unknown",
+          "reason": "LP lock % not in GT public info (needs RugCheck/CG pool info)"
+        }
+      ],
+      "pool_name": "BB84 / SOL",
+      "pool_address": "JDr2NLW1FArFFxUGpz39xiz7mfWiVqZd8zgxWD4gHEry",
+      "reserve_in_usd": "43756.0692",
+      "pool_created_at": "2026-11-07T15:59:16Z",
+      "gt_score": 36.38514285714285,
+      "symbol": "BB84"
+    },
+    {
+      "token": "8TiMkgvsrat9tM2esko8zVTt99LZLpefUM4SnZaziXaQ",
+      "verdict": "warn",
+      "rules": [
+        {
+          "rule": "mint_authority",
+          "status": "pass",
+          "reason": "mint authority revoked"
+        },
+        {
+          "rule": "freeze_authority",
+          "status": "pass",
+          "reason": "freeze authority revoked"
+        },
+        {
+          "rule": "top10_holders",
+          "status": "warn",
+          "reason": "top-10 holders 20.9% (15-30%; GT figure may include pools)"
+        },
+        {
+          "rule": "dev_holding",
+          "status": "pass",
+          "reason": "dev holds 0.0% (<=3%)"
+        },
+        {
+          "rule": "liquidity",
+          "status": "pass",
+          "reason": "liquidity $150,898"
+        },
+        {
+          "rule": "pool_age",
+          "status": "pass",
+          "reason": "pool age 1346.5h"
+        },
+        {
+          "rule": "buy_sell_ratio",
+          "status": "pass",
+          "reason": "buy/sell ratio 1.2"
+        },
+        {
+          "rule": "lp_locked",
+          "status": "unknown",
+          "reason": "LP lock % not in GT public info (needs RugCheck/CG pool info)"
+        }
+      ],
+      "pool_name": "QI / SOL",
+      "pool_address": "cb4GFRgEitfu5qtxfRMiqzsaVPwgbD3HEor4cs2jFpn",
+      "reserve_in_usd": "150897.6005",
+      "pool_created_at": "2026-10-09T04:48:07Z",
+      "gt_score": 89.0909090909091,
+      "symbol": "QI"
+    },
+    {
+      "token": "7K52aYQW9rWGjwZmQ7o2d1P6E7bji6hSMsqaLy5EcxLh",
+      "verdict": "warn",
+      "rules": [
+        {
+          "rule": "mint_authority",
+          "status": "pass",
+          "reason": "mint authority revoked"
+        },
+        {
+          "rule": "freeze_authority",
+          "status": "pass",
+          "reason": "freeze authority revoked"
+        },
+        {
+          "rule": "top10_holders",
+          "status": "warn",
+          "reason": "top-10 holders 29.0% (15-30%; GT figure may include pools)"
+        },
+        {
+          "rule": "dev_holding",
+          "status": "pass",
+          "reason": "dev holds 0.0% (<=3%)"
+        },
+        {
+          "rule": "liquidity",
+          "status": "pass",
+          "reason": "liquidity $73,760"
+        },
+        {
+          "rule": "pool_age",
+          "status": "pass",
+          "reason": "pool age 1372.6h"
+        },
+        {
+          "rule": "buy_sell_ratio",
+          "status": "pass",
+          "reason": "buy/sell ratio 1.3"
+        },
+        {
+          "rule": "lp_locked",
+          "status": "unknown",
+          "reason": "LP lock % not in GT public info (needs RugCheck/CG pool info)"
+        }
+      ],
+      "pool_name": "PQC / SOL",
+      "pool_address": "6qUUCwD9fyRafora8XVmdApQBxCkbUiZTMkcYD47rWsS",
+      "reserve_in_usd": "73759.5843",
+      "pool_created_at": "2026-10-08T02:44:04Z",
+      "gt_score": 78.0225,
+      "symbol": "PQC"
+    },
+    {
+      "token": "HZaqG2tQp82rWueMWVAAvsVdHZh1GUXzbKFqBAdLpump",
+      "verdict": "fail",
+      "rules": [
+        {
+          "rule": "mint_authority",
+          "status": "pass",
+          "reason": "mint authority revoked"
+        },
+        {
+          "rule": "freeze_authority",
+          "status": "pass",
+          "reason": "freeze authority revoked"
+        },
+        {
+          "rule": "top10_holders",
+          "status": "fail",
+          "reason": "top-10 holders 36.1% (>30%; GT figure may include pools)"
+        },
+        {
+          "rule": "dev_holding",
+          "status": "pass",
+          "reason": "dev holds 0.0% (<=3%)"
+        },
+        {
+          "rule": "liquidity",
+          "status": "pass",
+          "reason": "liquidity $19,728"
+        },
+        {
+          "rule": "pool_age",
+          "status": "pass",
+          "reason": "pool age 23.7h"
+        },
+        {
+          "rule": "buy_sell_ratio",
+          "status": "pass",
+          "reason": "buy/sell ratio 1.3"
+        },
+        {
+          "rule": "lp_locked",
+          "status": "unknown",
+          "reason": "LP lock % not in GT public info (needs RugCheck/CG pool info)"
+        }
+      ],
+      "pool_name": "q/acc / SOL",
+      "pool_address": "2EMkvytHzY1ixK3A2WFqzpQQjPVz9CV8EwbpixoYADiW",
+      "reserve_in_usd": "19727.7012",
+      "pool_created_at": "2026-12-03T07:40:25Z",
+      "gt_score": 70.64935064935065,
+      "symbol": "q/acc"
+    },
+    {
+      "token": "6GmAFSYs4gk3FDao5FzzySQpPZaWsa4rUJHacpMpUNgx",
+      "verdict": "warn",
+      "rules": [
+        {
+          "rule": "mint_authority",
+          "status": "pass",
+          "reason": "mint authority revoked"
+        },
+        {
+          "rule": "freeze_authority",
+          "status": "pass",
+          "reason": "freeze authority revoked"
+        },
+        {
+          "rule": "top10_holders",
+          "status": "warn",
+          "reason": "top-10 holders 20.8% (15-30%; GT figure may include pools)"
+        },
+        {
+          "rule": "dev_holding",
+          "status": "pass",
+          "reason": "dev holds 0.0% (<=3%)"
+        },
+        {
+          "rule": "liquidity",
+          "status": "pass",
+          "reason": "liquidity $590,697"
+        },
+        {
+          "rule": "pool_age",
+          "status": "pass",
+          "reason": "pool age 2732.5h"
+        },
+        {
+          "rule": "buy_sell_ratio",
+          "status": "pass",
+          "reason": "buy/sell ratio 1.1"
+        },
+        {
+          "rule": "lp_locked",
+          "status": "unknown",
+          "reason": "LP lock % not in GT public info (needs RugCheck/CG pool info)"
+        }
+      ],
+      "pool_name": "STONK / SOL",
+      "pool_address": "zxTpi4BtaWX3mgdAPoezkMD1hxx8CdeCfrqXMWvSCLX",
+      "reserve_in_usd": "590696.8594",
+      "pool_created_at": "2026-08-12T10:51:40Z",
+      "gt_score": 72.02357142857142,
+      "symbol": "STONK"
+    }
+  ]
+}

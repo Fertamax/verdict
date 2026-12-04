@@ -1,0 +1,72 @@
+{
+  "BB843oCDKgqZyQXiGfF5RAHF1ZYsEBQx8oxGq5dPZqHq": {
+    "source": "pumpdata-launch",
+    "payer_wallet": null,
+    "creator_wallet": "FmJw4QBf49STuKyxjKRjkovg8s6rDQynWpkoNbJMPnaq",
+    "prior_launches": null,
+    "prior_graduations": null,
+    "total_launches": null,
+    "prior_rug": null,
+    "note": "not a pump.fun launch (pumpdata coverage 'token_only') \u2014 no deployer record"
+  },
+  "8TiMkgvsrat9tM2esko8zVTt99LZLpefUM4SnZaziXaQ": {
+    "source": "pumpdata-launch",
+    "payer_wallet": "2sRsJHLjLVMSBtfTU4wCkewTzBfLx5bLgcU6XJQRwdR8",
+    "creator_wallet": "HuAiV7DT7TDWvRekmi8YxMetbeyEpogzBu51SaWr1BjW",
+    "prior_launches": 37,
+    "prior_graduations": 0,
+    "total_launches": 709,
+    "prior_rug": null,
+    "note": null
+  },
+  "7K52aYQW9rWGjwZmQ7o2d1P6E7bji6hSMsqaLy5EcxLh": {
+    "source": "pumpdata-launch",
+    "payer_wallet": "GVsbAYYWAZDWZLLxXMzc8Y1ZSgLXJBD3SoJ5NfX6xQFr",
+    "creator_wallet": "GVsbAYYWAZDWZLLxXMzc8Y1ZSgLXJBD3SoJ5NfX6xQFr",
+    "prior_launches": 1,
+    "prior_graduations": 0,
+    "total_launches": 15,
+    "prior_rug": null,
+    "note": null
+  },
+  "HZaqG2tQp82rWueMWVAAvsVdHZh1GUXzbKFqBAdLpump": {
+    "source": "pumpdata-launch",
+    "payer_wallet": "69aiAKU3uJMxMLRkUEGFNt6nQ43PiVimE4ZbErJ7VSM1",
+    "creator_wallet": "DcnXtWNxiev12Qz95eRFR9FLMN85JVqSsah9KECiWfD3",
+    "prior_launches": 3422,
+    "prior_graduations": 137,
+    "total_launches": 3423,
+    "prior_rug": null,
+    "note": null
+  },
+  "9D45aLoVt6eVoRq7119kKp28Msg7AQh8E7T7VRZJpump": {
+    "source": "rugcheck-creator",
+    "payer_wallet": "FcSCwPNo9jEi6T2hpJyS6Qyf7gnbCQBMRp9j4EQq4G58",
+    "creator_wallet": "FcSCwPNo9jEi6T2hpJyS6Qyf7gnbCQBMRp9j4EQq4G58",
+    "prior_launches": 28,
+    "prior_graduations": null,
+    "total_launches": null,
+    "prior_rug": null,
+    "note": "count keyed on RugCheck creator field (rotation-blind; payer may differ)"
+  },
+  "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263": {
+    "source": "pumpdata-launch",
+    "payer_wallet": null,
+    "creator_wallet": "9AhKqLR67hwapvG8SA2JFXaCshXc9nALJjpKaHZrsbkw",
+    "prior_launches": null,
+    "prior_graduations": null,
+    "total_launches": null,
+    "prior_rug": null,
+    "note": "not a pump.fun launch (pumpdata coverage 'token_only') \u2014 no deployer record"
+  },
+  "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm": {
+    "source": "pumpdata-launch",
+    "payer_wallet": null,
+    "creator_wallet": null,
+    "prior_launches": null,
+    "prior_graduations": null,
+    "total_launches": null,
+    "prior_rug": null,
+    "note": "not a pump.fun launch (pumpdata coverage 'token_only') \u2014 no deployer record"
+  }
+}

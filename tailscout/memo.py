@@ -1,0 +1,260 @@
+"""Due-diligence memo generator (markdown, stdlib only).
+
+Turns one scout verdict entry (see scout.py output) into a short memo.
+Every figure carries its source label (CoinGecko / GeckoTerminal /
+RugCheck / Solana RPC). Missing data is printed as "unknown", never
+invented.
+
+Honest caveats baked in:
+- pump.fun bonding curve: stage comes from the on-chain BondingCurve
+  `complete` flag (Solana RPC, tailscout.pumpfun_client). On-curve,
+  RugCheck counts curve liquidity as locked, so LP = 100% is
+  uninformative pre-migration, and ex-pool top-10 can understate
+  concentration while most supply sits on the curve (the curve
+  account is excluded as an AMM account). When the RPC stage is
+  unavailable, the old LP>=99.9% + age<48h heuristic is used and
+  labeled as heuristic only.
+- Any rule with status "unknown" is listed as an open gap.
+- A pass filters common traps only; it is not a safety guarantee.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+ATTRIBUTION = ("Data provided by CoinGecko / GeckoTerminal; "
+               "LP-lock and holder data by RugCheck; "
+               "bonding-curve stage and mint extensions by Solana RPC; "
+               "creator history by pumpdata.fun / Solana RPC")
+
+# Which scout "sources" key labels each rule's figures.
+_RULE_SOURCE = {
+    "mint_authority": "token_info",
+    "freeze_authority": "token_info",
+    "top10_holders": "top10",
+    "dev_holding": "token_info",
+    "liquidity": "pools",
+    "pool_age": "pools",
+    "buy_sell_ratio": "pools",
+    "lp_locked": "lp_locked",
+    "token2022_extensions": "token2022",
+    "lp_lock_quality": "lp_lock_quality",
+    "insider_network": "insider",
+    "mutable_metadata": "metadata",
+    "wash_proxy": "wash",
+    "single_sided_pool": "single_sided",
+    "lp_lock_permissions": "lock_permissions",
+    "pool_provenance": "provenance",
+    "token2022_latent_authority": "latent_authority",
+    "creator_history": "creator",
+}
+
+_SOURCE_LABEL = {
+    "coingecko": "CoinGecko",
+    "geckoterminal": "GeckoTerminal",
+    "geckoterminal-public": "GeckoTerminal (public)",
+    "rugcheck": "RugCheck",
+    "rugcheck-ex-pool": "RugCheck (ex-pool)",
+    "rugcheck-lockers": "RugCheck (lockers)",
+    "rugcheck-markets": "RugCheck (markets)",
+    "rugcheck-insiders": "RugCheck (insider networks)",
+    "rugcheck-tokenmeta": "RugCheck (token metadata)",
+    "solana-rpc-pumpfun": "Solana RPC (pump.fun BondingCurve)",
+    "solana-rpc-mint": "Solana RPC (mint account)",
+    "solana-rpc-payer": "Solana RPC (creation-tx payer)",
+    "pumpdata-launch": "pumpdata.fun (launch record)",
+    "pumpdata-deployer": "pumpdata.fun (deployer record)",
+    "rugcheck-creator": "RugCheck (creator field)",
+    "unavailable": "unavailable",
+}
+
+_STAGE_LABEL = {
+    "on_curve": "on curve (complete=false)",
+    "graduated": "graduated (complete=true)",
+    "not_pumpfun": "not a pump.fun token (no BondingCurve account)",
+    "unknown": "unknown",
+}
+
+
+def _f(value) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _fmt_usd(value) -> str:
+    v = _f(value)
+    if v is None:
+        return "unknown"
+    if 0 < abs(v) < 0.01:  # memecoin prices: keep significant digits
+        return f"${v:.8f}".rstrip("0")
+    return f"${v:,.2f}"
+
+
+def _fmt_pct(value) -> str:
+    v = _f(value)
+    return "unknown" if v is None else f"{v:.1f}%"
+
+
+def _source_label(sources: dict, key: str) -> str:
+    raw = (sources or {}).get(key)
+    if raw is None:
+        return "unknown"
+    return _SOURCE_LABEL.get(str(raw), str(raw))
+
+
+def _pool_age_h(entry: dict, now: datetime) -> float | None:
+    raw = entry.get("pool_created_at")
+    if not raw:
+        return None
+    try:
+        created = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (now - created).total_seconds() / 3600
+
+
+def _caveats(entry: dict, now: datetime) -> list[str]:
+    out: list[str] = []
+    rc = entry.get("rugcheck") or {}
+    lp = _f(rc.get("lp_locked_pct"))
+    age_h = _pool_age_h(entry, now)
+    # pump.fun bonding curve: ground truth from the BondingCurve
+    # `complete` flag when the RPC stage is known; LP>=99.9% + age<48h
+    # heuristic only as a labeled fallback.
+    stage = entry.get("curve_stage")
+    if stage == "on_curve":
+        out.append(
+            "Token is still on the pump.fun bonding curve (BondingCurve "
+            "complete=false via Solana RPC): there is no AMM pool yet, "
+            "so an LP-lock figure near 100% reflects the curve itself, "
+            "not locked LP. The LP figure is uninformative until "
+            "migration.")
+    elif stage in (None, "unknown"):
+        if lp is not None and lp >= 99.9 and age_h is not None and age_h < 48:
+            out.append(
+                "Heuristic only (bonding-curve stage unverified, Solana "
+                "RPC unavailable or not checked): LP locked reads 100% "
+                "on a pool younger than 48h, consistent with a pump.fun "
+                "bonding curve, which RugCheck counts as locked. The LP "
+                "figure is uninformative until migration.")
+    ex = _f(rc.get("top10_ex_pool_pct"))
+    raw = _f(rc.get("top10_raw_pct"))
+    if ex is not None and raw is not None and raw - ex > 30:
+        out.append(
+            f"Ex-pool top-10 ({ex:.1f}%) is far below the raw figure "
+            f"({raw:.1f}%): most supply sits in excluded pool/curve "
+            "accounts, so holder concentration may be understated.")
+    unknowns = [r["rule"] for r in entry.get("rules") or []
+                if r.get("status") == "unknown"]
+    if unknowns:
+        out.append("Open gaps (unknown, not passed): " + ", ".join(unknowns) + ".")
+    if entry.get("rugcheck_error"):
+        out.append(f"RugCheck fetch failed: {entry['rugcheck_error']}.")
+    if entry.get("pumpfun_error"):
+        out.append(f"BondingCurve RPC fetch failed: {entry['pumpfun_error']}.")
+    if entry.get("mint_error"):
+        out.append(f"Mint-account RPC fetch failed: {entry['mint_error']}.")
+    if entry.get("creator_error"):
+        out.append(f"Creator-history fetch failed: {entry['creator_error']}.")
+    out.append(
+        "Thresholds marked PROPOSAL in rule reasons (transfer-fee 10%, "
+        "90-day lock line, insider 10/30% bands, 25% soon-unlock "
+        "materiality, 0.1% near-single-sided line, 50% lock-cliff line) "
+        "are Verdict proposals, not sourced constants.")
+    if entry.get("info_error"):
+        out.append(f"Token info fetch failed: {entry['info_error']}.")
+    out.append(
+        "A pass filters common traps only. It is not a safety "
+        "guarantee and not financial advice.")
+    return out
+
+
+def render_memo(entry: dict, now: datetime | None = None) -> str:
+    """Markdown memo for one scout verdict entry."""
+    now = now or datetime.now(timezone.utc)
+    sources = entry.get("sources") or {}
+    rc = entry.get("rugcheck") or {}
+    symbol = entry.get("symbol") or entry.get("pool_name") or "?"
+    age_h = _pool_age_h(entry, now)
+    age_txt = "unknown" if age_h is None else f"{age_h:.1f}h"
+
+    mint = entry.get("mint") or {}
+    program = mint.get("program")
+    exts = mint.get("extensions") or []
+    program_txt = ("unknown" if not program else
+                   program + (f" ({', '.join(exts)})" if exts else ""))
+    mutable = rc.get("metadata_mutable")
+    mutable_txt = ("unknown" if not isinstance(mutable, bool)
+                   else ("mutable" if mutable else "immutable"))
+
+    creator = entry.get("creator") or {}
+    prior = creator.get("prior_launches")
+    payer = creator.get("payer_wallet")
+    payer_short = (f"{payer[:4]}…{payer[-4:]}"
+                   if isinstance(payer, str) and len(payer) > 9 else payer)
+    if isinstance(prior, (int, float)) and not isinstance(prior, bool):
+        creator_txt = f"{int(prior)} prior launches (payer {payer_short or 'unknown'})"
+    else:
+        creator_txt = "unknown"
+
+    vol_raw = entry.get("volume_usd")
+    vol_h24 = _f(vol_raw.get("h24")) if isinstance(vol_raw, dict) else _f(vol_raw)
+    reserve_v = _f(entry.get("reserve_in_usd"))
+    if vol_h24 is not None and reserve_v is not None and reserve_v > 0:
+        turnover_txt = f"{vol_h24 / reserve_v:.1f}x"
+    else:
+        turnover_txt = "unknown"
+
+    lines = [
+        f"# Verdict memo: {symbol}",
+        "",
+        f"- **Token (mint):** `{entry.get('token') or 'unknown'}`",
+        f"- **Pool:** {entry.get('pool_name') or 'unknown'} "
+        f"(`{entry.get('pool_address') or 'unknown'}`)",
+        f"- **Verdict:** {str(entry.get('verdict') or 'unknown').upper()}",
+        f"- **Generated:** {now.strftime('%Y-%m-%d %H:%M UTC')}",
+        "",
+        "## Key figures",
+        "",
+        "| Figure | Value | Source |",
+        "|---|---|---|",
+        f"| Liquidity (reserve) | {_fmt_usd(entry.get('reserve_in_usd'))} | {_source_label(sources, 'pools')} |",
+        f"| Pool age | {age_txt} | {_source_label(sources, 'pools')} |",
+        f"| Price (USD) | {_fmt_usd(entry.get('price_usd'))} | {_source_label(sources, 'pools')} |",
+        f"| FDV | {_fmt_usd(entry.get('fdv_usd'))} | {_source_label(sources, 'pools')} |",
+        f"| Volume 24h | {_fmt_usd((entry.get('volume_usd') or {}).get('h24') if isinstance(entry.get('volume_usd'), dict) else entry.get('volume_usd'))} | {_source_label(sources, 'pools')} |",
+        f"| Volume/liquidity 24h | {turnover_txt} | {_source_label(sources, 'wash')} |",
+        f"| LP locked | {_fmt_pct(rc.get('lp_locked_pct'))} | {_source_label(sources, 'lp_locked')} |",
+        f"| LP burned | {_fmt_pct(rc.get('burned_pct'))} | {_source_label(sources, 'lp_lock_quality')} |",
+        f"| Lock cliff share | {_fmt_pct(rc.get('cliff_share_pct'))} | {_source_label(sources, 'lock_permissions')} |",
+        f"| Top-10 holders (ex-pool) | {_fmt_pct(rc.get('top10_ex_pool_pct'))} | {_source_label(sources, 'top10')} |",
+        f"| Insider networks | {_fmt_pct(rc.get('insider_total_pct'))} | {_source_label(sources, 'insider')} |",
+        f"| Token program | {program_txt} | {_source_label(sources, 'token2022')} |",
+        f"| Metadata | {mutable_txt} | {_source_label(sources, 'metadata')} |",
+        f"| Bonding curve stage | {_STAGE_LABEL.get(str(entry.get('curve_stage') or 'unknown'), 'unknown')} | {_source_label(sources, 'curve_stage')} |",
+        f"| Creator prior launches | {creator_txt} | {_source_label(sources, 'creator')} |",
+        f"| GT score | {entry.get('gt_score') if entry.get('gt_score') is not None else 'unknown'} | {_source_label(sources, 'token_info')} |",
+        "",
+        "## Rule results",
+        "",
+        "| Rule | Status | Detail (figure + threshold) | Source |",
+        "|---|---|---|---|",
+    ]
+    for r in entry.get("rules") or []:
+        rule = r.get("rule", "?")
+        src = _source_label(sources, _RULE_SOURCE.get(rule, ""))
+        lines.append(
+            f"| {rule} | {r.get('status', 'unknown')} | {r.get('reason', '')} | {src} |")
+    lines += ["", "## Caveats", ""]
+    lines += [f"- {c}" for c in _caveats(entry, now)]
+    lines += ["", f"_{ATTRIBUTION}._", ""]
+    return "\n".join(lines)
+
+
+def memo_filename(entry: dict) -> str:
+    symbol = (entry.get("symbol") or "token").strip() or "token"
+    safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in symbol)
+    mint = str(entry.get("token") or "")[:8]
+    return f"memo_{safe}_{mint}.md" if mint else f"memo_{safe}.md"

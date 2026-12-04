@@ -1,0 +1,273 @@
+{
+  "attribution": "Data by CoinGecko / GeckoTerminal",
+  "source": "new",
+  "network": "solana",
+  "backend": "geckoterminal-public",
+  "pools_fetched": 20,
+  "pools_evaluated": 5,
+  "pass": 0,
+  "warn": 5,
+  "fail": 0,
+  "results": [
+    {
+      "token": "98jjDGMMSeSRSY4dm7nX4tub2aoQoZEsRhHAohJJUJFQ",
+      "verdict": "warn",
+      "rules": [
+        {
+          "rule": "mint_authority",
+          "status": "pass",
+          "reason": "mint authority revoked"
+        },
+        {
+          "rule": "freeze_authority",
+          "status": "pass",
+          "reason": "freeze authority revoked"
+        },
+        {
+          "rule": "top10_holders",
+          "status": "unknown",
+          "reason": "holder distribution missing"
+        },
+        {
+          "rule": "dev_holding",
+          "status": "pass",
+          "reason": "dev holds 0.0% (<=3%)"
+        },
+        {
+          "rule": "liquidity",
+          "status": "warn",
+          "reason": "liquidity $1,918 (< $10,000)"
+        },
+        {
+          "rule": "pool_age",
+          "status": "warn",
+          "reason": "pool age 0.0h (< 1h)"
+        },
+        {
+          "rule": "buy_sell_ratio",
+          "status": "unknown",
+          "reason": "h24 buys/sells missing or sells=0"
+        },
+        {
+          "rule": "lp_locked",
+          "status": "unknown",
+          "reason": "LP lock % not in GT public info (needs RugCheck/CG pool info)"
+        }
+      ],
+      "pool_name": "test / SOL",
+      "pool_address": "7Ao48G7DSoB9L3oZ15PpsR83tcb7PV3amZvPN9VJDLLm",
+      "reserve_in_usd": "1918.17826626127",
+      "pool_created_at": "2026-12-04T07:18:32Z",
+      "gt_score": 19.74025974025974,
+      "symbol": "test"
+    },
+    {
+      "token": "8jZf4srYJPq9A7tTfkQ4Fm6m9a7QHJoWbLKpPV65pump",
+      "verdict": "warn",
+      "rules": [
+        {
+          "rule": "mint_authority",
+          "status": "pass",
+          "reason": "mint authority revoked"
+        },
+        {
+          "rule": "freeze_authority",
+          "status": "pass",
+          "reason": "freeze authority revoked"
+        },
+        {
+          "rule": "top10_holders",
+          "status": "unknown",
+          "reason": "holder distribution missing"
+        },
+        {
+          "rule": "dev_holding",
+          "status": "pass",
+          "reason": "dev holds 0.0% (<=3%)"
+        },
+        {
+          "rule": "liquidity",
+          "status": "warn",
+          "reason": "liquidity $1,687 (< $10,000)"
+        },
+        {
+          "rule": "pool_age",
+          "status": "warn",
+          "reason": "pool age 0.0h (< 1h)"
+        },
+        {
+          "rule": "buy_sell_ratio",
+          "status": "unknown",
+          "reason": "h24 buys/sells missing or sells=0"
+        },
+        {
+          "rule": "lp_locked",
+          "status": "unknown",
+          "reason": "LP lock % not in GT public info (needs RugCheck/CG pool info)"
+        }
+      ],
+      "pool_name": "SATINU / SOL",
+      "pool_address": "3XYy4yQBdZwRGfJDok36nfv8FS92ubwKi4oJnebZZ1d4",
+      "reserve_in_usd": "1686.73072988813",
+      "pool_created_at": "2026-12-04T07:18:29Z",
+      "gt_score": 21.818181818181817,
+      "symbol": "SATINU"
+    },
+    {
+      "token": "tke6hjBMASquDLWeULoDXJPZm176zHBfuWbDaH2pump",
+      "verdict": "warn",
+      "rules": [
+        {
+          "rule": "mint_authority",
+          "status": "pass",
+          "reason": "mint authority revoked"
+        },
+        {
+          "rule": "freeze_authority",
+          "status": "pass",
+          "reason": "freeze authority revoked"
+        },
+        {
+          "rule": "top10_holders",
+          "status": "unknown",
+          "reason": "holder distribution missing"
+        },
+        {
+          "rule": "dev_holding",
+          "status": "pass",
+          "reason": "dev holds 0.0% (<=3%)"
+        },
+        {
+          "rule": "liquidity",
+          "status": "warn",
+          "reason": "liquidity $1,775 (< $10,000)"
+        },
+        {
+          "rule": "pool_age",
+          "status": "warn",
+          "reason": "pool age 0.0h (< 1h)"
+        },
+        {
+          "rule": "buy_sell_ratio",
+          "status": "unknown",
+          "reason": "h24 buys/sells missing or sells=0"
+        },
+        {
+          "rule": "lp_locked",
+          "status": "unknown",
+          "reason": "LP lock % not in GT public info (needs RugCheck/CG pool info)"
+        }
+      ],
+      "pool_name": "Claude AI / SOL",
+      "pool_address": "7V4Wo8knewRZ3TAcRp3CP3RyjwRVZkwVQKz7Ux8eff58",
+      "reserve_in_usd": "1775.44730549289",
+      "pool_created_at": "2026-12-04T07:18:28Z",
+      "gt_score": 21.818181818181817,
+      "symbol": "Claude AI"
+    },
+    {
+      "token": "5cGXApXkrmmGj4Gqygm7FRxUKQMMYtxFaXKxRcFzpump",
+      "verdict": "warn",
+      "rules": [
+        {
+          "rule": "mint_authority",
+          "status": "pass",
+          "reason": "mint authority revoked"
+        },
+        {
+          "rule": "freeze_authority",
+          "status": "pass",
+          "reason": "freeze authority revoked"
+        },
+        {
+          "rule": "top10_holders",
+          "status": "unknown",
+          "reason": "holder distribution missing"
+        },
+        {
+          "rule": "dev_holding",
+          "status": "pass",
+          "reason": "dev holds 0.0% (<=3%)"
+        },
+        {
+          "rule": "liquidity",
+          "status": "warn",
+          "reason": "liquidity $1,506 (< $10,000)"
+        },
+        {
+          "rule": "pool_age",
+          "status": "warn",
+          "reason": "pool age 0.0h (< 1h)"
+        },
+        {
+          "rule": "buy_sell_ratio",
+          "status": "unknown",
+          "reason": "h24 buys/sells missing or sells=0"
+        },
+        {
+          "rule": "lp_locked",
+          "status": "unknown",
+          "reason": "LP lock % not in GT public info (needs RugCheck/CG pool info)"
+        }
+      ],
+      "pool_name": "JEEBUS / SOL",
+      "pool_address": "29NHwEeXSAQUukp1ZjfNeDNYkPpaPrvDpZy4v3xs5ETi",
+      "reserve_in_usd": "1505.8489",
+      "pool_created_at": "2026-12-04T07:18:23Z",
+      "gt_score": 19.74025974025974,
+      "symbol": "JEEBUS"
+    },
+    {
+      "token": "7Vs8BwmRvyAxvKCK5bREvVCbXyw1bXQjQEFNXuo8pump",
+      "verdict": "warn",
+      "rules": [
+        {
+          "rule": "mint_authority",
+          "status": "pass",
+          "reason": "mint authority revoked"
+        },
+        {
+          "rule": "freeze_authority",
+          "status": "pass",
+          "reason": "freeze authority revoked"
+        },
+        {
+          "rule": "top10_holders",
+          "status": "unknown",
+          "reason": "holder distribution missing"
+        },
+        {
+          "rule": "dev_holding",
+          "status": "pass",
+          "reason": "dev holds 0.0% (<=3%)"
+        },
+        {
+          "rule": "liquidity",
+          "status": "warn",
+          "reason": "liquidity $1,044 (< $10,000)"
+        },
+        {
+          "rule": "pool_age",
+          "status": "warn",
+          "reason": "pool age 0.0h (< 1h)"
+        },
+        {
+          "rule": "buy_sell_ratio",
+          "status": "pass",
+          "reason": "buy/sell ratio 0.8"
+        },
+        {
+          "rule": "lp_locked",
+          "status": "unknown",
+          "reason": "LP lock % not in GT public info (needs RugCheck/CG pool info)"
+        }
+      ],
+      "pool_name": "JESUS / SOL",
+      "pool_address": "E1uVKMAoc5uAh2PHQU54B6RskuoiM92DJCBWTXhCTXtb",
+      "reserve_in_usd": "1044.4029",
+      "pool_created_at": "2026-12-04T07:18:22Z",
+      "gt_score": 40.25974025974026,
+      "symbol": "JESUS"
+    }
+  ]
+}
