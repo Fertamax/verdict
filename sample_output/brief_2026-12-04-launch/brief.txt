@@ -1,0 +1,11 @@
+Verdict brief 2026-12-04 (trending pools on solana)
+Evaluated 3: 0 pass, 1 warn, 2 fail.
+
+Survivors:
+- PQC [warn]: top10_holders: top-10 ex-pool 20.8% (RugCheck owners); GT 29.1% incl. pools (upper bound) (15-30%)
+
+Dropped:
+- BB84: insider_network: insider networks hold 105.8% of supply (>100%: RugCheck network accounting overlaps, read as heavy clustering, not a literal share) (>30% PROPOSAL line; RugCheck)
+- QI: creator_history: payer 2sRs…wdR8: 37 prior pump.fun launches, 0 graduated (>=20 serial-launcher line; pumpdata-launch)
+
+Data provided by CoinGecko / GeckoTerminal; LP-lock and holder data by RugCheck; bonding-curve stage and mint extensions by Solana RPC; creator history by pumpdata.fun / Solana RPC. 2026-12-04 10:43 UTC.

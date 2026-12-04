@@ -21,6 +21,7 @@ from pathlib import Path
 from .brief import write_brief
 from .coingecko_client import ApiError, TailScoutClient
 from .creator_client import CreatorClient
+from .launch_client import LaunchClient
 from .memo import memo_filename, render_memo
 from .mint_client import MintClient
 from .pumpfun_client import PumpFunClient
@@ -70,6 +71,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--creator-cache", default=None,
                     help="JSON cache file for creator history "
                          "(saves pumpdata free-tier calls)")
+    ap.add_argument("--no-launch", action="store_true",
+                    help="skip launch-bundle / dev-sold checks "
+                         "(pumpdata launch record + payer balance RPC)")
     ap.add_argument("--memo-dir", default=None,
                     help="write one markdown memo per evaluated token here")
     ap.add_argument("--brief", action="store_true",
@@ -90,6 +94,9 @@ def main(argv: list[str] | None = None) -> int:
         min_interval=args.creator_delay,
         rpc_min_interval=args.creator_delay,
         cache_file=args.creator_cache)
+    launch_client = None if args.no_launch else LaunchClient(
+        min_interval=args.creator_delay,
+        rpc_min_interval=args.creator_delay)
     fetch = client.new_pools if args.source == "new" else client.trending_pools
     try:
         pools = fetch(network=args.network)
@@ -124,11 +131,16 @@ def main(argv: list[str] | None = None) -> int:
         mint_data = mint_client.get(addr) if mint_client is not None else None
         creator_data = (creator_client.get(addr, rugcheck=rc_data)
                         if creator_client is not None else None)
+        launch_data = None
+        if launch_client is not None:
+            payload = (creator_client.launch_payload(addr)
+                       if creator_client is not None else None)
+            launch_data = launch_client.get(addr, payload=payload)
         dex_id = _dex_id(pool)
         verdict = evaluate(
             attrs, info, rugcheck=rc_data, mint=mint_data,
             curve_stage=(curve_data.stage if curve_data is not None else None),
-            dex_id=dex_id, creator=creator_data)
+            dex_id=dex_id, creator=creator_data, launch=launch_data)
         entry = verdict.to_dict()
         backend = "coingecko" if client.use_coingecko else "geckoterminal"
         entry.update({
@@ -172,6 +184,11 @@ def main(argv: list[str] | None = None) -> int:
                                      if mint_data is not None else "unavailable"),
                 "creator": (creator_data.source
                             if creator_data is not None else "unavailable"),
+                "launch_bundle": (launch_data.source
+                                  if launch_data is not None
+                                  else "unavailable"),
+                "dev_sold": (launch_data.source
+                             if launch_data is not None else "unavailable"),
             },
         })
         if curve_data is not None:
@@ -190,6 +207,10 @@ def main(argv: list[str] | None = None) -> int:
             entry["creator"] = creator_data.to_dict()
         elif creator_client is not None and creator_client.last_error:
             entry["creator_error"] = creator_client.last_error
+        if launch_data is not None:
+            entry["launch"] = launch_data.to_dict()
+        elif launch_client is not None and launch_client.last_error:
+            entry["launch_error"] = launch_client.last_error
         if info_error:
             entry["info_error"] = info_error
         results.append(entry)

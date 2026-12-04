@@ -422,6 +422,60 @@
       "gap": "R7 metadata spoofing",
       "accessed": "2026-12-04",
       "verified": true
+    },
+    {
+      "title": "pumpdata.fun free API /free/launch bundle fields",
+      "url": "https://pumpdata.fun/free/launch/9D45aLoVt6eVoRq7119kKp28Msg7AQh8E7T7VRZJpump",
+      "type": "tested-live",
+      "claim": "For pump.fun launches, /free/launch carries bundle_at_creation (buyers_first_10s, supply_share, top_buyer) and curve_bought_at_launch.launching_wallets_hold_now; verified live on QEPE (1 buyer, 79.31% at launch, 0% held now), q/acc (55 buyers, 43.06%, 6.08% now), FIONA (34 buyers, 35.38%, 8.26% now); settling=true while figures move; non-pump.fun mints get coverage token_only",
+      "gap": "G1 dev-already-sold initial buy + G2 bundle still-held (round 3)",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Solana RPC getTokenAccountsByOwner + getTokenSupply (payer balance)",
+      "url": "https://api.mainnet-beta.solana.com",
+      "type": "tested-live",
+      "claim": "Payer current mint balance via getTokenAccountsByOwner(owner, {mint}) summed uiAmount over getTokenSupply uiAmount; verified live 2026-12-04 (QEPE payer holds 0 accounts); docs pages returned 429 to fetcher, cited as tested-live",
+      "gap": "G1 dev-already-sold current balance (round 3)",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Solscan public API (rejected, key required)",
+      "url": "https://public-api.solscan.io/token/holders",
+      "type": "do-not-use",
+      "claim": "public-api.solscan.io returned HTTP 404 without an API key on 2026-12-04; not keyless, rejected for G1/G2",
+      "gap": "G1/G2 source search (round 3)",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Helius API (rejected, key required)",
+      "url": "https://api.helius.xyz/v0/addresses",
+      "type": "do-not-use",
+      "claim": "api.helius.xyz returned HTTP 401 without a key on 2026-12-04; free tier needs signup, not needed since pumpdata+RPC close both gaps keyless",
+      "gap": "G1/G2 source search (round 3)",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "DexScreener token API (rejected for per-wallet data)",
+      "url": "https://api.dexscreener.com/latest/dex/tokens/9D45aLoVt6eVoRq7119kKp28Msg7AQh8E7T7VRZJpump",
+      "type": "do-not-use",
+      "claim": "HTTP 200 but pair objects carry only aggregate txns/volume/liquidity, no per-wallet trades or launch-window grouping; cannot answer G1/G2",
+      "gap": "G1/G2 source search (round 3)",
+      "accessed": "2026-12-04",
+      "verified": true
+    },
+    {
+      "title": "Solana RPC creation-tx initial buy (rejected)",
+      "url": "https://solana.com/docs/rpc/http/getsignaturesforaddress",
+      "type": "do-not-use",
+      "claim": "Oldest-signature creation-tx postTokenBalances cannot give the dev initial buy on busy tokens: QEPE history exceeds 6,000 signatures without reaching creation (nonzero pre balances at cap), tested live via api.mainnet-beta.solana.com; docs page itself returned 429 to fetcher. Rejected in favor of pumpdata bundle record",
+      "gap": "G1 dev-already-sold (round 3, rejected path)",
+      "accessed": "2026-12-04",
+      "verified": false
     }
   ]
 }

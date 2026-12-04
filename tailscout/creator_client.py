@@ -263,6 +263,7 @@ class CreatorClient:
         self.max_sig_pages = max_sig_pages
         self._mint_cache: dict[str, CreatorData | None] = {}
         self._payer_cache: dict[str, CreatorData | None] = {}
+        self._launch_payloads: dict[str, dict] = {}
         self._last_call = 0.0
         self._last_rpc_call = 0.0
         self.last_error: str | None = None
@@ -468,6 +469,19 @@ class CreatorClient:
 
     # -- main entry -----------------------------------------------------------
 
+    def launch_payload(self, mint: str) -> dict | None:
+        """Raw /free/launch payload for a mint (fetched via get()).
+
+        Returns the stashed payload when get() already fetched it;
+        otherwise fetches now through the same throttled path (and
+        caches the CreatorData side effect via get() first). None
+        when pumpdata is unavailable/exhausted or the mint is unseen.
+        """
+        if mint in self._launch_payloads:
+            return self._launch_payloads[mint]
+        self.get(mint)
+        return self._launch_payloads.get(mint)
+
     def get(self, mint: str, rugcheck=None) -> CreatorData | None:
         """CreatorData for a mint (cached), or None on total failure.
 
@@ -493,6 +507,9 @@ class CreatorClient:
         # (b) pumpdata /free/launch, payer-keyed point-in-time record.
         payload = self._pumpdata_get(f"/free/launch/{mint}")
         if payload is not None and payload.get("_http_status") != 404:
+            # Stash for launch_client (rules 19-20) so the bundle
+            # fields reuse this single pumpdata call.
+            self._launch_payloads[mint] = payload
             data = parse_pumpdata_launch(mint, payload)
             data.creator_wallet = creator_wallet
             return data

@@ -47,6 +47,8 @@ _RULE_SOURCE = {
     "pool_provenance": "provenance",
     "token2022_latent_authority": "latent_authority",
     "creator_history": "creator",
+    "dev_already_sold": "dev_sold",
+    "bundle_still_held": "launch_bundle",
 }
 
 _SOURCE_LABEL = {
@@ -63,6 +65,8 @@ _SOURCE_LABEL = {
     "solana-rpc-mint": "Solana RPC (mint account)",
     "solana-rpc-payer": "Solana RPC (creation-tx payer)",
     "pumpdata-launch": "pumpdata.fun (launch record)",
+    "pumpdata-launch+solana-rpc-balance":
+        "pumpdata.fun (launch record) + Solana RPC (payer balance)",
     "pumpdata-deployer": "pumpdata.fun (deployer record)",
     "rugcheck-creator": "RugCheck (creator field)",
     "unavailable": "unavailable",
@@ -158,10 +162,13 @@ def _caveats(entry: dict, now: datetime) -> list[str]:
         out.append(f"Mint-account RPC fetch failed: {entry['mint_error']}.")
     if entry.get("creator_error"):
         out.append(f"Creator-history fetch failed: {entry['creator_error']}.")
+    if entry.get("launch_error"):
+        out.append(f"Launch-bundle fetch failed: {entry['launch_error']}.")
     out.append(
         "Thresholds marked PROPOSAL in rule reasons (transfer-fee 10%, "
         "90-day lock line, insider 10/30% bands, 25% soon-unlock "
-        "materiality, 0.1% near-single-sided line, 50% lock-cliff line) "
+        "materiality, 0.1% near-single-sided line, 50% lock-cliff line, "
+        "dev-exit 90/50% lines, bundle 10% line) "
         "are Verdict proposals, not sourced constants.")
     if entry.get("info_error"):
         out.append(f"Token info fetch failed: {entry['info_error']}.")
@@ -199,6 +206,25 @@ def render_memo(entry: dict, now: datetime | None = None) -> str:
     else:
         creator_txt = "unknown"
 
+    launch = entry.get("launch") or {}
+    dev_initial = _f(launch.get("dev_initial_share_pct"))
+    dev_current = _f(launch.get("dev_current_pct"))
+    if dev_initial is not None and dev_current is not None:
+        dev_sold_txt = (f"bought {dev_initial:.1f}% at launch, "
+                        f"holds {dev_current:.2f}% now")
+    elif dev_initial is not None:
+        dev_sold_txt = f"bought {dev_initial:.1f}% at launch, current unknown"
+    else:
+        dev_sold_txt = "unknown"
+    hold_now = _f(launch.get("launching_hold_now_pct"))
+    at_creation = _f(launch.get("bundle_supply_share_pct"))
+    if hold_now is not None:
+        bundle_txt = f"{hold_now:.1f}% still held"
+        if at_creation is not None:
+            bundle_txt += f" (took {at_creation:.1f}% at creation)"
+    else:
+        bundle_txt = "unknown"
+
     vol_raw = entry.get("volume_usd")
     vol_h24 = _f(vol_raw.get("h24")) if isinstance(vol_raw, dict) else _f(vol_raw)
     reserve_v = _f(entry.get("reserve_in_usd"))
@@ -235,6 +261,8 @@ def render_memo(entry: dict, now: datetime | None = None) -> str:
         f"| Metadata | {mutable_txt} | {_source_label(sources, 'metadata')} |",
         f"| Bonding curve stage | {_STAGE_LABEL.get(str(entry.get('curve_stage') or 'unknown'), 'unknown')} | {_source_label(sources, 'curve_stage')} |",
         f"| Creator prior launches | {creator_txt} | {_source_label(sources, 'creator')} |",
+        f"| Dev launch buy vs now | {dev_sold_txt} | {_source_label(sources, 'dev_sold')} |",
+        f"| Launch bundle still held | {bundle_txt} | {_source_label(sources, 'launch_bundle')} |",
         f"| GT score | {entry.get('gt_score') if entry.get('gt_score') is not None else 'unknown'} | {_source_label(sources, 'token_info')} |",
         "",
         "## Rule results",

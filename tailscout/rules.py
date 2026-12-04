@@ -91,10 +91,11 @@ Gap-closing round 2 (risk-references-round2-2026-12-04.md):
   dangerous states are assessed by token2022_extensions, not here.
   DefaultAccountState needs no latent check: its update authority
   is the mint freeze authority, already covered by freeze_authority.
-Still uncovered (honest gaps): bundle still-held share
-(needs slot-level launch trace), dev-already-sold (needs creator
-trade history), per-wallet wash churn (needs trade stream), lock
-cancel/recipient permissions (needs locker-program account reads).
+Still uncovered (honest gaps): per-wallet wash churn (needs trade
+stream), lock cancel/recipient permissions (needs locker-program
+account reads), bundle/dev-sold for non-pump.fun launches (no free
+launch record; pumpdata groups buys by first-10s window, not exact
+slot, accepted as a labeled proxy).
 
 Creator history (round 3, risk-references-round2 §2):
 - creator_history: prior pump.fun launches of the PAYING wallet
@@ -108,6 +109,25 @@ Creator history (round 3, risk-references-round2 §2):
   per-creator rug flag yet, so that branch is dormant, never
   fabricated). UNKNOWN when the payer/count is unresolvable
   (non-pump.fun tokens have no deployer record).
+
+Launch bundle + dev exit (round 3, risk-references-round3):
+- dev_already_sold: payer's current mint balance (Solana RPC
+  getTokenAccountsByOwner) vs the payer's launch buy share
+  (pumpdata bundle_at_creation, only when the payer is the top
+  buyer or listed in bundle wallets). FAIL when >=90% of the
+  launch buy is gone (sold or moved; PROPOSAL cut anchored on
+  Digital Clarity "79% fully sold within 10s" + MemeSonar dev-sold
+  6.6% vs 16.1% 2x-rate), WARN >=50% gone (PROPOSAL majority
+  line). UNKNOWN when the launch buy or current balance is
+  unresolvable. Transfers to another wallet read as sold; the
+  reason says "sold or moved".
+- bundle_still_held: launch-window (first 10s) buyers' current
+  supply share (pumpdata launching_wallets_hold_now). FAIL >=25%
+  (iLoveTool4 high-risk line, >=25% across 5+ wallets), WARN
+  >=10% (PROPOSAL, inside iLoveTool4's 5-15% band, below
+  SolBundler's >15% coordinated-launch line), PASS <10%.
+  UNKNOWN for non-pump.fun tokens and while pumpdata reports the
+  launch still settling.
 """
 
 from __future__ import annotations
@@ -192,7 +212,8 @@ def _mf(mint, key: str):
 
 def evaluate(pool: dict, info: dict, now: datetime | None = None,
              rugcheck=None, mint=None, curve_stage: str | None = None,
-             dex_id: str | None = None, creator=None) -> Verdict:
+             dex_id: str | None = None, creator=None,
+             launch=None) -> Verdict:
     """Apply all rules.
 
     `pool` = pool attributes, `info` = token/info attributes,
@@ -209,7 +230,11 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     or None,
     `creator` = CreatorData (or dict with payer_wallet /
     prior_launches / prior_graduations / prior_rug / source / note)
-    or None when creator history was not fetched.
+    or None when creator history was not fetched,
+    `launch` = LaunchData (or dict with is_pumpfun_launch / settling /
+    bundle_buyers_first_10s / bundle_supply_share_pct /
+    launching_hold_now_pct / dev_initial_share_pct / dev_current_pct /
+    source / note) or None when launch data was not fetched.
     """
     now = now or datetime.now(timezone.utc)
     token = info.get("address") or pool.get("address") or "?"
@@ -682,5 +707,107 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
             "creator_history", PASS,
             f"payer {payer_short}: {prior} prior pump.fun launches"
             f"{grads_txt} (0-5; {creator_src})"))
+
+    # 19-20. Launch bundle + dev exit (round 3). Shared launch gate:
+    # no pump.fun launch record = honest UNKNOWN for both.
+    launch_src = _rc(launch, "source") or "launch record"
+    is_launch = _rc(launch, "is_pumpfun_launch")
+    settling = _rc(launch, "settling") is True
+    launch_note = _rc(launch, "note")
+
+    def _launch_gate(rule_name: str) -> bool:
+        """Append UNKNOWN and return False when launch data unusable."""
+        if launch is None:
+            v.results.append(RuleResult(
+                rule_name, UNKNOWN,
+                "launch data not fetched (--no-launch or client absent)"))
+            return False
+        if is_launch is not True:
+            v.results.append(RuleResult(
+                rule_name, UNKNOWN,
+                "no pump.fun launch record for this mint "
+                f"({launch_src}{'; ' + launch_note if launch_note else ''})"))
+            return False
+        if settling:
+            v.results.append(RuleResult(
+                rule_name, UNKNOWN,
+                "launch data still settling (first buyers still "
+                f"moving; {launch_src})"))
+            return False
+        return True
+
+    # 19. Dev already sold: payer current balance vs launch buy.
+    if _launch_gate("dev_already_sold"):
+        initial = _f(_rc(launch, "dev_initial_share_pct"))
+        current = _f(_rc(launch, "dev_current_pct"))
+        if initial is None:
+            v.results.append(RuleResult(
+                "dev_already_sold", UNKNOWN,
+                "dev launch buy not identifiable (payer not the top "
+                f"buyer / not in bundle wallet list; {launch_src})"))
+        elif current is None:
+            v.results.append(RuleResult(
+                "dev_already_sold", UNKNOWN,
+                f"dev bought {initial:.1f}% at launch but current "
+                f"payer balance unavailable ({launch_src})"))
+        elif initial <= 0:
+            v.results.append(RuleResult(
+                "dev_already_sold", PASS,
+                f"dev made no launch buy (0% in bundle record), "
+                f"currently holds {current:.1f}% ({launch_src})"))
+        else:
+            gone = max(0.0, 1.0 - current / initial) * 100.0
+            if gone >= 90:
+                v.results.append(RuleResult(
+                    "dev_already_sold", FAIL,
+                    f"dev bought {initial:.1f}% at launch, now holds "
+                    f"{current:.2f}% ({gone:.0f}% sold or moved; "
+                    f">=90% PROPOSAL near-full-exit line; {launch_src})"))
+            elif gone >= 50:
+                v.results.append(RuleResult(
+                    "dev_already_sold", WARN,
+                    f"dev bought {initial:.1f}% at launch, now holds "
+                    f"{current:.2f}% ({gone:.0f}% sold or moved; "
+                    f">=50% PROPOSAL majority-exit line; {launch_src})"))
+            else:
+                v.results.append(RuleResult(
+                    "dev_already_sold", PASS,
+                    f"dev bought {initial:.1f}% at launch, still holds "
+                    f"{current:.2f}% ({gone:.0f}% sold or moved; "
+                    f"{launch_src})"))
+
+    # 20. Bundle still held: launch-window buyers' current share.
+    if _launch_gate("bundle_still_held"):
+        hold_now = _f(_rc(launch, "launching_hold_now_pct"))
+        at_creation = _f(_rc(launch, "bundle_supply_share_pct"))
+        buyers = _rc(launch, "bundle_buyers_first_10s")
+        buyers_txt = (f"{int(buyers)} buyers in first 10s"
+                      if isinstance(buyers, (int, float))
+                      and not isinstance(buyers, bool) else "buyers unknown")
+        creation_txt = (f", took {at_creation:.1f}% at creation"
+                        if at_creation is not None else "")
+        if hold_now is None:
+            v.results.append(RuleResult(
+                "bundle_still_held", UNKNOWN,
+                "launching wallets' current holding unavailable "
+                f"({launch_src})"))
+        elif hold_now >= 25:
+            v.results.append(RuleResult(
+                "bundle_still_held", FAIL,
+                f"launch-window buyers ({buyers_txt}{creation_txt}) "
+                f"still hold {hold_now:.1f}% of supply "
+                f"(>=25% high-risk line, iLoveTool4; {launch_src})"))
+        elif hold_now >= 10:
+            v.results.append(RuleResult(
+                "bundle_still_held", WARN,
+                f"launch-window buyers ({buyers_txt}{creation_txt}) "
+                f"still hold {hold_now:.1f}% of supply "
+                f"(>=10% PROPOSAL line; {launch_src})"))
+        else:
+            v.results.append(RuleResult(
+                "bundle_still_held", PASS,
+                f"launch-window buyers ({buyers_txt}{creation_txt}) "
+                f"still hold {hold_now:.1f}% of supply "
+                f"(<10%; {launch_src})"))
 
     return v

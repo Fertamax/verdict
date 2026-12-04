@@ -46,6 +46,13 @@ CLEAN_MINT = {"program": "spl-token", "extensions": []}
 CLEAN_CREATOR = {"payer_wallet": "5SZEgtfqNmdg46BEdDWNojdhdW1eFS3CeK5wYkthCXdh",
                  "prior_launches": 0, "prior_graduations": 0,
                  "prior_rug": None, "source": "pumpdata-launch"}
+
+CLEAN_LAUNCH = {"is_pumpfun_launch": True, "settling": False,
+                "bundle_buyers_first_10s": 3,
+                "bundle_supply_share_pct": 4.0,
+                "launching_hold_now_pct": 2.0,
+                "dev_initial_share_pct": 2.0, "dev_current_pct": 2.0,
+                "source": "test"}
 CLEAN_RC = {
     "lp_locked_pct": 100.0, "burned_pct": 100.0, "locked_usd": 50000.0,
     "soon_unlock_usd": 0.0, "expired_lock_usd": 0.0,
@@ -110,7 +117,8 @@ class TestRules(unittest.TestCase):
     def test_lp_locked_bands_when_present(self):
         ok = evaluate(pool(), info(lp_locked_percentage="100"), now=NOW,
                       rugcheck=dict(CLEAN_RC), mint=dict(CLEAN_MINT),
-                      creator=dict(CLEAN_CREATOR))
+                      creator=dict(CLEAN_CREATOR),
+                      launch=dict(CLEAN_LAUNCH))
         self.assertEqual(statuses(ok)["lp_locked"], PASS)
         self.assertEqual(ok.overall, PASS)
         bad = evaluate(pool(), info(lp_locked_percentage="20"), now=NOW)
@@ -128,7 +136,8 @@ class TestRules(unittest.TestCase):
         ok = evaluate(pool(), info(), now=NOW,
                       rugcheck={**CLEAN_RC, "lp_locked_pct": 95.0,
                                 "burned_pct": 95.0},
-                      mint=dict(CLEAN_MINT), creator=dict(CLEAN_CREATOR))
+                      mint=dict(CLEAN_MINT), creator=dict(CLEAN_CREATOR),
+                      launch=dict(CLEAN_LAUNCH))
         self.assertEqual(statuses(ok)["lp_locked"], PASS)
         self.assertEqual(ok.overall, PASS)
         mid = evaluate(pool(), info(), now=NOW, rugcheck={"lp_locked_pct": 34.11})

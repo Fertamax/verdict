@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 18-rule engine, with 137
+brief, and a web app all run on the same 20-rule engine, with 165
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 2026-12-15). Not submitted yet.
 
@@ -325,7 +325,7 @@ client to CoinGecko automatically.
 
 ## Web app
 
-A judge-runnable web UI wraps the same 18-rule engine. Python
+A judge-runnable web UI wraps the same 20-rule engine. Python
 stdlib only (`http.server` + SQLite); no install step, no build.
 
 ```bash
@@ -360,7 +360,7 @@ python3 web/server.py        # or: ./web/run.sh
   capture the Check panel with a live verdict and the Trending
   panel before submitting.
 
-## Vetting rules (18 rules)
+## Vetting rules (20 rules)
 
 Full table with sources lives in `tailscout/rules.py`. Thresholds
 marked PROPOSAL are Verdict proposals, not sourced constants.
@@ -385,6 +385,8 @@ marked PROPOSAL are Verdict proposals, not sourced constants.
 | 16 | pool_provenance | graduated, or LP burned | no graduation + LP locked <90% |, | Solana RPC (pump.fun BondingCurve) |
 | 17 | token2022_latent_authority | classic SPL, or no live set-authority on benign extensions | hook null programId / fee 0 bps with live authority |, | Solana RPC (mint account) |
 | 18 | creator_history | payer 0-5 prior launches | payer 6-19 prior | payer 20+ prior, or prior confirmed rug | pumpdata.fun (launch record) / Solana RPC |
+| 19 | dev_already_sold | dev holds most of launch buy | >=50% of launch buy sold or moved (PROPOSAL) | >=90% of launch buy sold or moved (PROPOSAL) | pumpdata.fun (launch record) + Solana RPC (payer balance) |
+| 20 | bundle_still_held | launch buyers hold <10% | launch buyers hold 10-25% (PROPOSAL) | launch buyers hold >=25% | pumpdata.fun (launch record) |
 
 ## Honest limits and roadmap
 
@@ -393,12 +395,20 @@ token's social channels, judge its team, or predict price. Rules
 report "unknown" when data is missing, and an unknown never counts
 as a pass.
 
+Rules 19-20 (round 3, risk-references-round3-2026-12-04.md) close
+the bundle and dev-exit gaps for pump.fun launches: the launch
+record comes from the same pumpdata /free/launch call as rule 18
+(first-10-seconds buyer grouping, a labeled proxy for exact-slot
+bundles), and the payer's current balance from Solana RPC. Live
+evidence (2026-12-04): QEPE's payer bought 79.31% of supply at
+launch and holds 0% now (FAIL dev_already_sold); q/acc's 55
+launch-window buyers took 43.06% at creation and hold 6.08% now.
+
 Still uncovered, in roadmap order:
 
-- Bundle still-held share: needs a slot-level launch trace to see
-  how much of a bundled launch the bundle wallets still hold.
-- Dev already sold: needs creator trade history to see whether the
-  deployer has exited.
+- Bundle and dev-exit data for non-pump.fun launches: no free
+  launch record exists, so rules 19-20 report unknown there.
+  Exact-slot (Jito bundle) grouping would need a slot-level trace.
 - LP lock cancel and recipient-change permissions: RugCheck does
   not expose them; they need locker-program account reads.
 - Per-wallet wash churn: needs a trade stream, not just pool-level

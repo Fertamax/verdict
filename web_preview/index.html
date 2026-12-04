@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verdict: Solana Token Due Diligence (Demo preview)</title>
+<meta name="description" content="Verdict screens Solana tokens against 18 fixed, published risk rules and writes a due-diligence memo per token. Every figure carries its source.">
+<link rel="icon" href="/logo.webp">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css">
+<style>
+  :root {
+    --bg: #000000;
+    --panel: rgba(255,255,255,.03);
+    --panel-2: rgba(255,255,255,.05);
+    --line: rgba(255,255,255,.09);
+    --text: #f4f6f5;
+    --muted: #9aa5a0;
+    --mint: #14f195;
+    --mint-dim: rgba(20,241,149,.14);
+    --amber: #e8c547;
+    --red: #ff5c5c;
+    --gray: #8a938e;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.55;
+    overflow-x: hidden;
+  }
+
+  /* Animated background: aurora drift + canvas particles, behind everything */
+  .aurora {
+    position: fixed; inset: -20%;
+    z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(38% 30% at 18% 22%, rgba(20,241,149,.13), transparent 70%),
+      radial-gradient(30% 26% at 82% 16%, rgba(20,241,149,.08), transparent 70%),
+      radial-gradient(42% 34% at 62% 84%, rgba(20,241,149,.10), transparent 70%),
+      radial-gradient(26% 22% at 28% 78%, rgba(120,255,205,.05), transparent 70%);
+    filter: blur(30px);
+    animation: auroraDrift 26s ease-in-out infinite alternate;
+    will-change: transform, opacity;
+  }
+  @keyframes auroraDrift {
+    from { transform: translate3d(-2%, -1%, 0) scale(1); opacity: .85; }
+    to   { transform: translate3d(2%, 2%, 0) scale(1.08); opacity: 1; }
+  }
+  #bgCanvas {
+    position: fixed; inset: 0;
+    z-index: 0; pointer-events: none;
+    opacity: .55;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .aurora { animation: none; }
+    html { scroll-behavior: auto; }
+  }
+
+  /* Navbar */
+  header {
+    position: sticky; top: 0; z-index: 50;
+    display: flex; align-items: center; gap: 18px;
+    padding: 12px 22px;
+    background: rgba(0,0,0,.72);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; color: var(--text); }
+  .brand img { width: 34px; height: 34px; border-radius: 8px; display: block; }
+  .brand .name { font-family: var(--serif); font-size: 21px; letter-spacing: .04em; }
+  .brand .tag { font-size: 11px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+  nav.nav-links { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; }
+  nav.nav-links a {
+    color: var(--muted); text-decoration: none; font-size: 14px;
+    padding: 7px 13px; border-radius: 999px; border: 1px solid transparent;
+    transition: color .2s, border-color .2s, background .2s;
+  }
+  nav.nav-links a:hover { color: var(--text); }
+  nav.nav-links a.active { color: var(--mint); border-color: rgba(20,241,149,.35); background: var(--mint-dim); }
+
+  /* Slide deck */
+  main { position: relative; z-index: 1; }
+  body.slide-mode .swiper-slide { overflow-y: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  body.slide-mode .swiper-slide::-webkit-scrollbar { width: 6px; }
+  body.slide-mode .swiper-slide::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+  body:not(.slide-mode) .slide-deck .swiper-wrapper { display: block; transform: none !important; }
+  body:not(.slide-mode) .slide-deck .swiper-slide { width: auto !important; height: auto; }
+  #slideDots { position: relative; z-index: 2; text-align: center; padding: 10px 0 18px; }
+  #slideDots .swiper-pagination-bullet { background: var(--muted); opacity: .5; width: 9px; height: 9px; }
+  #slideDots .swiper-pagination-bullet-active { background: var(--mint); opacity: 1; }
+
+  section.panel { max-width: 980px; margin: 0 auto; padding: 44px 22px 56px; }
+  .kicker { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--mint); margin-bottom: 10px; }
+  h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(34px, 6vw, 56px); line-height: 1.08; margin-bottom: 14px; }
+  h2 { font-family: var(--serif); font-weight: 400; font-size: clamp(26px, 4vw, 38px); line-height: 1.15; margin-bottom: 12px; }
+  h3 { font-size: 15px; font-weight: 600; margin: 22px 0 8px; }
+  p.lead { color: var(--muted); font-size: 17px; max-width: 640px; }
+  p { color: #d7dcd9; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .mono { font-family: var(--mono); font-size: 13px; word-break: break-all; }
+
+  /* Check form */
+  .check-box {
+    margin-top: 28px; padding: 22px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+  }
+  .check-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .check-row input {
+    flex: 1 1 320px; min-width: 0;
+    background: rgba(0,0,0,.5); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px;
+    padding: 13px 15px; font-family: var(--mono); font-size: 14px; outline: none;
+  }
+  .check-row input:focus { border-color: rgba(20,241,149,.55); }
+  button.primary {
+    background: var(--mint); color: #02150c; border: 0; border-radius: 10px;
+    padding: 13px 24px; font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  button.primary:disabled { opacity: .55; cursor: wait; }
+  button.ghost {
+    background: transparent; color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 18px; font-size: 14px; cursor: pointer;
+  }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+  .chip {
+    background: var(--panel-2); color: var(--muted); border: 1px solid var(--line);
+    border-radius: 999px; padding: 6px 13px; font-size: 13px; cursor: pointer;
+  }
+  .chip:hover { color: var(--mint); border-color: rgba(20,241,149,.4); }
+  .status-line { margin-top: 14px; font-size: 14px; color: var(--muted); min-height: 20px; }
+  .status-line.error { color: var(--red); }
+
+  /* Verdict card */
+  .verdict-card {
+    margin-top: 24px; padding: 26px 22px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+  }
+  .verdict-head { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+  .verdict-big { font-family: var(--serif); font-size: clamp(40px, 7vw, 64px); line-height: 1; letter-spacing: .02em; }
+  .verdict-big.pass { color: var(--mint); }
+  .verdict-big.warn { color: var(--amber); }
+  .verdict-big.fail { color: var(--red); }
+  .verdict-sym { font-size: 22px; color: var(--text); }
+  .counts { color: var(--muted); font-size: 14px; margin-top: 6px; }
+  .badge {
+    display: inline-block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
+    border: 1px solid var(--line); color: var(--muted); border-radius: 999px; padding: 3px 10px;
+  }
+  .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 20px; }
+  .figure { background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .figure .k { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .figure .v { font-size: 17px; margin-top: 3px; }
+  .figure .s { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13.5px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; font-weight: 600; }
+  .st { font-weight: 700; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+  .st.pass { color: var(--mint); }
+  .st.warn { color: var(--amber); }
+  .st.fail { color: var(--red); }
+  .st.unknown { color: var(--gray); }
+  td.src { color: var(--muted); white-space: nowrap; font-size: 12px; }
+
+  details.memo { margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0,0,0,.35); }
+  details.memo summary { cursor: pointer; padding: 13px 16px; font-size: 14px; color: var(--mint); }
+  details.memo pre {
+    padding: 0 16px 16px; white-space: pre-wrap; word-break: break-word;
+    font-family: var(--mono); font-size: 12.5px; color: #cfd6d2; max-height: 520px; overflow: auto;
+  }
+
+  /* Trending + history lists */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 22px; }
+  .tcard {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px; cursor: pointer; text-align: left; color: var(--text); width: 100%;
+  }
+  .tcard:hover { border-color: rgba(20,241,149,.4); }
+  .tcard .sym { font-size: 18px; font-weight: 700; }
+  .tcard .why { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .pill {
+    display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .08em;
+    text-transform: uppercase; border-radius: 999px; padding: 3px 10px; margin-left: 8px;
+    vertical-align: middle;
+  }
+  .pill.pass { background: var(--mint-dim); color: var(--mint); }
+  .pill.warn { background: rgba(232,197,71,.14); color: var(--amber); }
+  .pill.fail { background: rgba(255,92,92,.14); color: var(--red); }
+  .hrow { cursor: pointer; }
+  .hrow:hover td { color: var(--mint); }
+
+  ul.plain { margin: 10px 0 0 18px; color: #d7dcd9; }
+  ul.plain li { margin: 6px 0; }
+  footer.note {
+    position: relative; z-index: 1; text-align: center;
+    color: var(--muted); font-size: 12.5px; padding: 8px 22px 30px;
+  }
+  .demo-banner {
+    position: relative; z-index: 2; text-align: center;
+    background: rgba(232,197,71,.10); color: var(--amber);
+    border-bottom: 1px solid rgba(232,197,71,.30);
+    font-size: 13px; padding: 9px 16px;
+  }
+  @media (max-width: 640px) {
+    header { padding: 10px 14px; }
+    .brand .tag { display: none; }
+    section.panel { padding: 32px 16px 44px; }
+    td.src { white-space: normal; }
+  }
+</style>
+</head>
+<body>
+
+<div class="aurora" aria-hidden="true"></div>
+<canvas id="bgCanvas" aria-hidden="true"></canvas>
+
+<header>
+  <a class="brand" href="#check" data-nav="check">
+    <img src="/logo.webp" alt="Verdict logo">
+    <span>
+      <span class="name">Verdict</span><br>
+      <span class="tag">Every token gets a verdict</span>
+    </span>
+  </a>
+  <nav class="nav-links" aria-label="Panels">
+    <a href="#check" data-nav="check" class="active">Check</a>
+    <a href="#trending" data-nav="trending">Trending</a>
+    <a href="#rules" data-nav="rules">Rules</a>
+    <a href="#history" data-nav="history">History</a>
+    <a href="#about" data-nav="about">About</a>
+  </nav>
+</header>
+
+<div class="demo-banner">Demo preview. This static copy shows saved sample data from a live run. Live checks run with the local Verdict server.</div>
+
+<main>
+  <div class="swiper slide-deck" id="slideDeck">
+    <div class="swiper-wrapper">
+
+      <div class="swiper-slide">
+        <section class="panel" id="check">
+          <div class="kicker">Solana token due diligence</div>
+          <h1>Every token gets a verdict.</h1>
+          <p class="lead">Paste a Solana token address. Verdict runs 18 fixed, published risk rules against live onchain data and shows every figure with its source. Missing data stays unknown. Nothing is invented.</p>
+
+          <div class="check-box">
+            <div class="check-row">
+              <input id="mintInput" type="text" spellcheck="false" autocomplete="off"
+                     placeholder="Paste a Solana mint address" aria-label="Solana mint address">
+              <button class="primary" id="checkBtn" type="button">Get verdict</button>
+            </div>
+            <div class="chips">
+              <span class="small muted">Try one:</span>
+              <button class="chip" type="button" data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</button>
+              <button class="chip" type="button" data-mint="EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm">WIF</button>
+              <button class="chip" type="button" data-mint="2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo">PYUSD</button>
+            </div>
+            <div class="status-line" id="checkStatus"></div>
+          </div>
+
+          <div id="checkResult"></div>
+        </section>
+      </div>
+
+      <div class="swiper-slide">
+        <section class="panel" id="trending">
+          <div class="kicker">Live scout</div>
+          <h2>Trending pools, screened.</h2>
+          <p class="lead">The five most active Solana pools right now, run through the same 18 rules. Tap any card to open its full memo.</p>
+          <div style="margin-top:20px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <button class="ghost" id="trendingBtn" type="button">Refresh trending</button>
+            <span class="small muted" id="trendingStatus"></span>
+          </div>
+          <div class="cards" id="trendingCards"></div>
+        </section>
+      </div>
+
+      <div class="swiper-slide">
+        <section class="panel" id="rules">
+          <div class="kicker">Published rules</div>
+          <h2>18 rules. No hidden score.</h2>
+          <p class="lead">Every rule below is fixed and public. One fail drops the token. Thresholds marked PROPOSAL are Verdict proposals, not sourced constants, and memos say so.</p>
+          <table>
+            <thead><tr><th>Rule</th><th>Pass</th><th>Warn</th><th>Fail</th><th>Source</th></tr></thead>
+            <tbody id="rulesBody"></tbody>
+          </table>
+          <p class="small muted" style="margin-top:16px;">Still uncovered, stated plainly: bundle still-held share (needs a slot-level launch trace), dev-already-sold (needs creator trade history), per-wallet wash churn (needs a trade stream), and lock cancel or recipient-change permissions (needs locker-program account reads; RugCheck does not expose them). A pass filters common traps only. It is not a safety guarantee and not financial advice.</p>
+        </section>
+      </div>
+
+      <div class="swiper-slide">
+        <section class="panel" id="history">
+          <div class="kicker">Check history</div>
+          <h2>Recent verdicts.</h2>
+          <p class="lead">Saved sample checks from a live run. In the full app these come from a local SQLite store, and repeat checks within 15 minutes return the stored result, labeled cached.</p>
+          <div style="margin-top:20px;">
+            <button class="ghost" id="historyBtn" type="button">Refresh history</button>
+          </div>
+          <table>
+            <thead><tr><th>Token</th><th>Verdict</th><th>Rules</th><th>Checked (UTC)</th></tr></thead>
+            <tbody id="historyBody"></tbody>
+          </table>
+          <p class="small muted" id="historyEmpty" style="margin-top:14px;"></p>
+        </section>
+      </div>
+
+      <div class="swiper-slide">
+        <section class="panel" id="about">
+          <div class="kicker">About Verdict</div>
+          <h2>How it works.</h2>
+          <p>Verdict fetches Solana pool and token data, reads the mint account and the pump.fun bonding-curve stage directly from Solana RPC, pulls the RugCheck report for LP lock and holder data, and traces the paying wallet behind each launch. Then it applies 18 fixed rules and writes a memo where every figure carries its source label.</p>
+          <h3>Data sources</h3>
+          <ul class="plain">
+            <li>CoinGecko Onchain API for pools, token info, and prices, with the GeckoTerminal public API as the no-key fallback.</li>
+            <li>RugCheck for LP lock percentage, ex-pool holder concentration, insider networks, and metadata mutability. RugCheck is a third-party indexer; its figures are never presented as CoinGecko data.</li>
+            <li>Solana RPC for mint-account extensions (Token-2022) and the pump.fun BondingCurve complete flag.</li>
+            <li>pumpdata.fun for the paying wallet launch record behind the creator-history rule.</li>
+          </ul>
+          <h3>Honest limits</h3>
+          <ul class="plain">
+            <li>Unknown means unknown. A rule with missing data never counts as a pass.</li>
+            <li>RugCheck insider accounting can exceed 100 percent of supply. Read that as heavy clustering, not a literal share.</li>
+            <li>On the pump.fun bonding curve there is no AMM pool yet, so an LP figure near 100 percent reflects the curve itself, not locked LP.</li>
+            <li>Verdict does not trade, does not move funds, and does not predict price.</li>
+          </ul>
+          <p style="margin-top:20px;">Data provided by CoinGecko / GeckoTerminal; LP-lock and holder data by RugCheck; bonding-curve stage and mint extensions by Solana RPC; creator history by pumpdata.fun / Solana RPC.</p>
+          <p class="muted" style="margin-top:8px;">Not financial advice. A pass filters common traps only; it is not a safety guarantee.</p>
+        </section>
+      </div>
+
+    </div>
+  </div>
+  <div class="swiper-pagination" id="slideDots"></div>
+</main>
+
+<footer class="note">Verdict runs read-only checks against public data. No wallet, no trading, no funds moved. Static demo preview: sample data only.</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/motion@11/dist/motion.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* DEMO MODE (preview copy only): when the local API is unreachable,
+   fall back to saved sample JSON so the design can be judged live. */
+async function apiJson(path, demoPath) {
+  try {
+    const res = await fetch(path);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return { data: await res.json(), demo: false };
+  } catch (e) {
+    const res = await fetch(demoPath);
+    if (!res.ok) throw e;
+    return { data: await res.json(), demo: true };
+  }
+}
+
+/* ---------- Animated background: drifting mint particles ---------- */
+(function bg() {
+  const canvas = $("bgCanvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let W = 0, H = 0, parts = [], raf = null, running = true;
+
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+    const n = Math.min(90, Math.max(36, Math.floor(W * H / 26000)));
+    parts = Array.from({ length: n }, () => ({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: Math.random() * 1.7 + 0.4,
+      vx: (Math.random() - 0.5) * 0.16,
+      vy: -(Math.random() * 0.22 + 0.05),
+      a: Math.random() * 0.5 + 0.15
+    }));
+  }
+  function frame() {
+    ctx.clearRect(0, 0, W, H);
+    for (const p of parts) {
+      p.x += p.vx; p.y += p.vy;
+      if (p.y < -4) { p.y = H + 4; p.x = Math.random() * W; }
+      if (p.x < -4) p.x = W + 4;
+      if (p.x > W + 4) p.x = -4;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(20,241,149," + p.a.toFixed(3) + ")";
+      ctx.fill();
+    }
+    // faint links between near particles
+    ctx.lineWidth = 0.5;
+    for (let i = 0; i < parts.length; i++) {
+      for (let j = i + 1; j < parts.length; j++) {
+        const dx = parts[i].x - parts[j].x, dy = parts[i].y - parts[j].y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < 110 * 110) {
+          ctx.strokeStyle = "rgba(20,241,149," + (0.05 * (1 - d2 / 12100)).toFixed(3) + ")";
+          ctx.beginPath();
+          ctx.moveTo(parts[i].x, parts[i].y);
+          ctx.lineTo(parts[j].x, parts[j].y);
+          ctx.stroke();
+        }
+      }
+    }
+    if (running && !reduced) raf = requestAnimationFrame(frame);
+  }
+  resize();
+  window.addEventListener("resize", resize);
+  if (reduced) { frame(); return; }  // one static frame, no motion
+  frame();
+  document.addEventListener("visibilitychange", () => {
+    running = !document.hidden;
+    if (running) { cancelAnimationFrame(raf); frame(); }
+  });
+})();
+
+/* ---------- Source labels (mirror tailscout/memo.py) ---------- */
+const RULE_SOURCE = {
+  mint_authority: "token_info", freeze_authority: "token_info",
+  top10_holders: "top10", dev_holding: "token_info",
+  liquidity: "pools", pool_age: "pools", buy_sell_ratio: "pools",
+  lp_locked: "lp_locked", token2022_extensions: "token2022",
+  lp_lock_quality: "lp_lock_quality", insider_network: "insider",
+  mutable_metadata: "metadata", wash_proxy: "wash",
+  single_sided_pool: "single_sided", lp_lock_permissions: "lock_permissions",
+  pool_provenance: "provenance", token2022_latent_authority: "latent_authority",
+  creator_history: "creator"
+};
+const SOURCE_LABEL = {
+  "coingecko": "CoinGecko", "geckoterminal": "GeckoTerminal",
+  "geckoterminal-public": "GeckoTerminal (public)",
+  "rugcheck": "RugCheck", "rugcheck-ex-pool": "RugCheck (ex-pool)",
+  "rugcheck-lockers": "RugCheck (lockers)", "rugcheck-markets": "RugCheck (markets)",
+  "rugcheck-insiders": "RugCheck (insider networks)",
+  "rugcheck-tokenmeta": "RugCheck (token metadata)",
+  "solana-rpc-pumpfun": "Solana RPC (pump.fun BondingCurve)",
+  "solana-rpc-mint": "Solana RPC (mint account)",
+  "solana-rpc-payer": "Solana RPC (creation-tx payer)",
+  "pumpdata-launch": "pumpdata.fun (launch record)",
+  "pumpdata-deployer": "pumpdata.fun (deployer record)",
+  "rugcheck-creator": "RugCheck (creator field)",
+  "unavailable": "unavailable"
+};
+const srcLabel = (sources, key) => {
+  const raw = (sources || {})[key];
+  return raw == null ? "unknown" : (SOURCE_LABEL[String(raw)] || String(raw));
+};
+const fmtUsd = (v) => {
+  const n = Number(v);
+  if (!isFinite(n)) return "unknown";
+  if (n !== 0 && Math.abs(n) < 0.01) return "$" + n.toFixed(8).replace(/0+$/, "");
+  return "$" + n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+};
+const fmtPct = (v) => {
+  const n = Number(v);
+  return isFinite(n) ? n.toFixed(1) + "%" : "unknown";
+};
+function poolAgeH(entry) {
+  if (!entry.pool_created_at) return null;
+  const t = Date.parse(entry.pool_created_at);
+  return isFinite(t) ? (Date.now() - t) / 3600000 : null;
+}
+
+/* ---------- Check panel ---------- */
+function renderVerdict(data) {
+  const e = data.entry || {};
+  const rc = e.rugcheck || {};
+  const sources = e.sources || {};
+  const verdict = String(data.verdict || e.verdict || "unknown");
+  const sym = data.symbol || e.symbol || e.pool_name || "Token";
+  const c = data.counts || {};
+  const ageH = poolAgeH(e);
+  const volRaw = e.volume_usd;
+  const volH24 = (volRaw && typeof volRaw === "object") ? Number(volRaw.h24) : Number(volRaw);
+  const reserve = Number(e.reserve_in_usd);
+  const turnover = (isFinite(volH24) && isFinite(reserve) && reserve > 0) ? (volH24 / reserve).toFixed(1) + "x" : "unknown";
+  const mintInfo = e.mint || {};
+  const program = mintInfo.program
+    ? mintInfo.program + ((mintInfo.extensions || []).length ? " (" + mintInfo.extensions.join(", ") + ")" : "")
+    : "unknown";
+  const mutable = typeof rc.metadata_mutable === "boolean" ? (rc.metadata_mutable ? "mutable" : "immutable") : "unknown";
+  const creator = e.creator || {};
+  const prior = creator.prior_launches;
+  const payer = creator.payer_wallet;
+  const payerShort = (typeof payer === "string" && payer.length > 9) ? payer.slice(0, 4) + "…" + payer.slice(-4) : (payer || "unknown");
+  const creatorTxt = (typeof prior === "number") ? prior + " prior launches (payer " + payerShort + ")" : "unknown";
+  const stageMap = { on_curve: "on curve (complete=false)", graduated: "graduated (complete=true)", not_pumpfun: "not a pump.fun token", unknown: "unknown" };
+
+  const figures = [
+    ["Liquidity (reserve)", fmtUsd(e.reserve_in_usd), srcLabel(sources, "pools")],
+    ["Pool age", ageH == null ? "unknown" : ageH.toFixed(1) + "h", srcLabel(sources, "pools")],
+    ["Price (USD)", fmtUsd(e.price_usd), srcLabel(sources, "pools")],
+    ["FDV", fmtUsd(e.fdv_usd), srcLabel(sources, "pools")],
+    ["Volume 24h", fmtUsd((volRaw && typeof volRaw === "object") ? volRaw.h24 : volRaw), srcLabel(sources, "pools")],
+    ["Volume / liquidity 24h", turnover, srcLabel(sources, "wash")],
+    ["LP locked", fmtPct(rc.lp_locked_pct), srcLabel(sources, "lp_locked")],
+    ["LP burned", fmtPct(rc.burned_pct), srcLabel(sources, "lp_lock_quality")],
+    ["Top-10 holders (ex-pool)", fmtPct(rc.top10_ex_pool_pct), srcLabel(sources, "top10")],
+    ["Insider networks", fmtPct(rc.insider_total_pct), srcLabel(sources, "insider")],
+    ["Token program", program, srcLabel(sources, "token2022")],
+    ["Metadata", mutable, srcLabel(sources, "metadata")],
+    ["Bonding curve stage", stageMap[e.curve_stage] || "unknown", srcLabel(sources, "curve_stage")],
+    ["Creator prior launches", creatorTxt, srcLabel(sources, "creator")]
+  ];
+
+  const rulesRows = (e.rules || []).map((r) =>
+    "<tr><td class='mono'>" + esc(r.rule) + "</td>" +
+    "<td class='st " + esc(r.status) + "'>" + esc(r.status) + "</td>" +
+    "<td>" + esc(r.reason) + "</td>" +
+    "<td class='src'>" + esc(srcLabel(sources, RULE_SOURCE[r.rule] || "")) + "</td></tr>"
+  ).join("");
+
+  const cachedBadge = data.cached
+    ? " <span class='badge'>cached " + Math.round((data.cache_age_seconds || 0) / 60) + " min ago</span>"
+    : "";
+
+  $("checkResult").innerHTML =
+    "<div class='verdict-card'>" +
+      "<div class='verdict-head'>" +
+        "<div class='verdict-big " + esc(verdict) + "'>" + esc(verdict.toUpperCase()) + "</div>" +
+        "<div><div class='verdict-sym'>" + esc(sym) + cachedBadge + "</div>" +
+        "<div class='mono muted'>" + esc(data.mint) + "</div></div>" +
+      "</div>" +
+      "<div class='counts'>" + (c.pass ?? 0) + " pass, " + (c.warn ?? 0) + " warn, " + (c.fail ?? 0) + " fail, " + (c.unknown ?? 0) + " unknown of " + (c.total ?? 0) + " rules, checked " + esc(data.checked_at || "") + "</div>" +
+      "<div class='figures'>" + figures.map((f) =>
+        "<div class='figure'><div class='k'>" + esc(f[0]) + "</div><div class='v'>" + esc(f[1]) + "</div><div class='s'>" + esc(f[2]) + "</div></div>"
+      ).join("") + "</div>" +
+      "<table><thead><tr><th>Rule</th><th>Status</th><th>Detail</th><th>Source</th></tr></thead><tbody>" + rulesRows + "</tbody></table>" +
+      "<details class='memo'><summary>Full due-diligence memo (markdown)</summary><pre>" + esc(data.memo_md || "") + "</pre></details>" +
+      "<p class='small muted' style='margin-top:14px;'>" + esc(data.attribution || "") + "</p>" +
+    "</div>";
+
+  if (window.Motion && Motion.animate) {
+    const big = document.querySelector(".verdict-big");
+    if (big) Motion.animate(big, { scale: [0.92, 1], opacity: [0, 1] }, { type: "spring", stiffness: 220, damping: 20 });
+  }
+  if (window.gsap) {
+    gsap.fromTo(".verdict-card .figure",
+      { opacity: 0, y: 14 },
+      { opacity: 1, y: 0, duration: 0.45, stagger: 0.04, ease: "power3.out", overwrite: true, clearProps: "transform" });
+  }
+}
+
+async function runCheck(mint) {
+  const btn = $("checkBtn"), status = $("checkStatus");
+  btn.disabled = true;
+  status.className = "status-line";
+  status.textContent = "Running 18 rules against live data. This can take up to a minute.";
+  try {
+    const { data, demo } = await apiJson("/api/check?mint=" + encodeURIComponent(mint), "demo/check_BONK.json");
+    if (data.error) throw new Error(data.error);
+    renderVerdict(data);
+    status.textContent = demo
+      ? "Demo data. Live checks run with the local server."
+      : (data.cached
+        ? "Served from the local check history (under 15 minutes old)."
+        : "Live check complete and stored in history.");
+    loadHistory();
+  } catch (err) {
+    status.className = "status-line error";
+    status.textContent = "Check failed: " + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$("checkBtn").addEventListener("click", () => {
+  const mint = $("mintInput").value.trim();
+  if (!mint) { $("checkStatus").textContent = "Paste a mint address first."; return; }
+  runCheck(mint);
+});
+$("mintInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("checkBtn").click(); });
+document.querySelectorAll(".chip[data-mint]").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    $("mintInput").value = chip.dataset.mint;
+    runCheck(chip.dataset.mint);
+  });
+});
+
+/* ---------- Trending panel ---------- */
+function firstReason(entry, statuses) {
+  const rules = entry.rules || [];
+  for (const want of statuses) {
+    for (const r of rules) {
+      if (r.status === want) return r.rule + ": " + r.reason;
+    }
+  }
+  return "no rule detail";
+}
+let trendingLoaded = false;
+async function loadTrending() {
+  const status = $("trendingStatus"), wrap = $("trendingCards");
+  status.textContent = "Scouting trending pools...";
+  try {
+    const { data, demo } = await apiJson("/api/trending", "demo/trending.json");
+    if (data.error) throw new Error(data.error);
+    const c = data.counts || {};
+    status.textContent = "Evaluated " + (c.total || 0) + ": " + (c.pass || 0) + " pass, " + (c.warn || 0) + " warn, " + (c.fail || 0) + " fail, " + (data.generated_at || "") + (data.cached ? " (cached)" : "") + (demo ? " (demo data)" : "");
+    wrap.innerHTML = (data.results || []).map((e) => {
+      const sym = e.symbol || e.pool_name || String(e.token || "").slice(0, 8);
+      const why = firstReason(e, e.verdict === "fail" ? ["fail"] : ["warn", "unknown", "pass"]);
+      return "<button class='tcard' type='button' data-mint='" + esc(e.token) + "'>" +
+        "<span class='sym'>" + esc(sym) + "</span><span class='pill " + esc(e.verdict) + "'>" + esc(e.verdict) + "</span>" +
+        "<div class='mono muted' style='margin-top:4px;'>" + esc(e.token) + "</div>" +
+        "<div class='why'>" + esc(why) + "</div></button>";
+    }).join("");
+    wrap.querySelectorAll(".tcard").forEach((card) => {
+      card.addEventListener("click", () => {
+        $("mintInput").value = card.dataset.mint;
+        goToPanel("check");
+        runCheck(card.dataset.mint);
+      });
+    });
+    trendingLoaded = true;
+    if (window.gsap) {
+      gsap.fromTo(".tcard", { opacity: 0, y: 16 },
+        { opacity: 1, y: 0, duration: 0.45, stagger: 0.06, ease: "power3.out", overwrite: true, clearProps: "transform" });
+    }
+  } catch (err) {
+    status.textContent = "Trending failed: " + err.message;
+  }
+}
+$("trendingBtn").addEventListener("click", loadTrending);
+
+/* ---------- History panel ---------- */
+async function loadHistory() {
+  const body = $("historyBody"), empty = $("historyEmpty");
+  try {
+    const { data } = await apiJson("/api/history?limit=25", "demo/history.json");
+    if (data.error) throw new Error(data.error);
+    const rows = data.checks || [];
+    body.innerHTML = rows.map((r) =>
+      "<tr class='hrow' data-mint='" + esc(r.mint) + "'>" +
+      "<td><strong>" + esc(r.symbol || "?") + "</strong><br><span class='mono muted'>" + esc(r.mint) + "</span></td>" +
+      "<td class='st " + esc(r.verdict) + "'>" + esc(r.verdict) + "</td>" +
+      "<td>" + esc(r.score_summary || "") + "</td>" +
+      "<td class='src'>" + esc(r.checked_at) + "</td></tr>"
+    ).join("");
+    empty.textContent = rows.length ? "" : "No checks stored yet. Run a check and it will appear here.";
+    body.querySelectorAll(".hrow").forEach((row) => {
+      row.addEventListener("click", () => {
+        $("mintInput").value = row.dataset.mint;
+        goToPanel("check");
+        runCheck(row.dataset.mint);
+      });
+    });
+  } catch (err) {
+    empty.textContent = "History failed: " + err.message;
+  }
+}
+$("historyBtn").addEventListener("click", loadHistory);
+
+/* ---------- Rules panel (static, mirrors README table) ---------- */
+const RULES = [
+  ["mint_authority", "revoked", "none", "active", "GeckoTerminal"],
+  ["freeze_authority", "revoked", "none", "active", "GeckoTerminal"],
+  ["top10_holders", "≤15% ex-pool", "15-30%", ">30%", "RugCheck ex-pool"],
+  ["dev_holding", "≤3%", "3-10%", ">10%", "GeckoTerminal"],
+  ["liquidity", "≥$10,000", "$1,000-10,000", "<$1,000", "GeckoTerminal"],
+  ["pool_age", "≥1h", "<1h", "none", "GeckoTerminal"],
+  ["buy_sell_ratio", "≤8", ">8", "none", "GeckoTerminal"],
+  ["lp_locked", "≥90%", "50-90%", "<50%", "RugCheck"],
+  ["token2022_extensions", "classic SPL, or Token-2022 clean", "transfer fee >0 bps", "permanent delegate / hook / pausable / non-transferable / default-frozen / fee >10% (PROPOSAL)", "Solana RPC (mint account)"],
+  ["lp_lock_quality", "burned, or unlock >90d (PROPOSAL)", "unlock ≤90d, expired locks, mechanism unverified", "locked <50%, or >25% of locked USD expiring ≤7d (PROPOSAL)", "RugCheck (lockers)"],
+  ["insider_network", "≤10% (PROPOSAL)", "10-30% (PROPOSAL)", ">30% (PROPOSAL)", "RugCheck (insider networks)"],
+  ["mutable_metadata", "immutable", "mutable", "none", "RugCheck (token metadata)"],
+  ["wash_proxy", "≤50x", "50-200x", ">200x", "GeckoTerminal"],
+  ["single_sided_pool", "both sides hold reserves", "none", "one side 0, or <0.1% (PROPOSAL)", "RugCheck (markets)"],
+  ["lp_lock_permissions", "burned (no permissions apply)", "cliff >50% of locker USD on one date (PROPOSAL)", "none (permissions not exposed, stays unknown)", "RugCheck (lockers)"],
+  ["pool_provenance", "graduated, or LP burned", "no graduation + LP locked <90%", "none", "Solana RPC (pump.fun BondingCurve)"],
+  ["token2022_latent_authority", "classic SPL, or no live set-authority on benign extensions", "hook null programId / fee 0 bps with live authority", "none", "Solana RPC (mint account)"],
+  ["creator_history", "payer 0-5 prior launches", "payer 6-19 prior", "payer 20+ prior, or prior confirmed rug", "pumpdata.fun / Solana RPC"]
+];
+$("rulesBody").innerHTML = RULES.map((r) =>
+  "<tr><td class='mono'>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td><td>" + esc(r[2]) + "</td><td>" + esc(r[3]) + "</td><td class='src'>" + esc(r[4]) + "</td></tr>"
+).join("");
+
+/* ---------- Slide navigation (Swiper + GSAP, stacked fallback) ---------- */
+const navLinks = document.querySelectorAll(".nav-links a");
+const PANEL_IDS = ["check", "trending", "rules", "history", "about"];
+function setActiveNav(id) {
+  navLinks.forEach((a) => a.classList.toggle("active", a.dataset.nav === id));
+}
+function onPanelShown(id) {
+  if (id === "trending" && !trendingLoaded) loadTrending();
+  if (id === "history") loadHistory();
+}
+function animatePanel(slideEl) {
+  if (!slideEl) return;
+  if (window.gsap) {
+    const blocks = slideEl.querySelectorAll(":scope > section > *");
+    if (blocks.length) {
+      gsap.fromTo(blocks,
+        { opacity: 0, y: 26 },
+        { opacity: 1, y: 0, duration: 0.55, stagger: 0.07, ease: "power3.out", overwrite: true, clearProps: "transform" });
+    }
+  }
+  if (window.Motion && Motion.animate) {
+    const h = slideEl.querySelector(":scope > section h1, :scope > section h2");
+    if (h) Motion.animate(h, { y: [14, 0], opacity: [0, 1] }, { type: "spring", stiffness: 260, damping: 22 });
+    const dot = document.querySelector("#slideDots .swiper-pagination-bullet-active");
+    if (dot) Motion.animate(dot, { scale: [1.6, 1] }, { type: "spring", stiffness: 420, damping: 15 });
+  }
+}
+let slideSwiper = null;
+function sizeDeck() {
+  const deck = $("slideDeck");
+  if (!deck || !slideSwiper) return;
+  const top = deck.getBoundingClientRect().top + window.scrollY;
+  const dots = $("slideDots");
+  const extra = (dots ? dots.offsetHeight : 0) + 48;
+  deck.style.height = Math.max(320, window.innerHeight - top - extra) + "px";
+  slideSwiper.update();
+}
+function goToPanel(id) {
+  const idx = PANEL_IDS.indexOf(id);
+  if (idx < 0) return;
+  if (slideSwiper) {
+    slideSwiper.slideTo(idx);
+  } else {
+    const target = document.getElementById(id);
+    if (target) target.scrollIntoView({ behavior: "smooth" });
+  }
+  onPanelShown(id);
+}
+document.querySelectorAll("[data-nav]").forEach((a) => {
+  a.addEventListener("click", (e) => {
+    e.preventDefault();
+    goToPanel(a.dataset.nav);
+  });
+});
+if (typeof Swiper !== "undefined" && $("slideDeck")) {
+  document.body.classList.add("slide-mode");
+  slideSwiper = new Swiper("#slideDeck", {
+    slidesPerView: 1,
+    spaceBetween: 0,
+    speed: 650,
+    threshold: 8,
+    resistanceRatio: 0.85,
+    keyboard: { enabled: true },
+    pagination: { el: "#slideDots", clickable: true },
+    on: {
+      slideChange: function () {
+        const id = PANEL_IDS[this.activeIndex];
+        setActiveNav(id);
+        history.replaceState(null, "", "#" + id);
+        animatePanel(this.slides[this.activeIndex]);
+        onPanelShown(id);
+      }
+    }
+  });
+  const startId = (location.hash || "").replace("#", "");
+  const startIdx = PANEL_IDS.indexOf(startId);
+  if (startIdx > 0) slideSwiper.slideTo(startIdx, 0);
+  setActiveNav(PANEL_IDS[slideSwiper.activeIndex]);
+  sizeDeck();
+  window.addEventListener("resize", sizeDeck);
+  animatePanel(slideSwiper.slides[slideSwiper.activeIndex]);
+  onPanelShown(PANEL_IDS[slideSwiper.activeIndex]);
+  window.addEventListener("hashchange", () => {
+    const id = (location.hash || "").replace("#", "");
+    if (PANEL_IDS.includes(id)) goToPanel(id);
+  });
+} else {
+  const spy = new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      if (en.isIntersecting) { setActiveNav(en.target.id); onPanelShown(en.target.id); }
+    }
+  }, { rootMargin: "-40% 0px -55% 0px" });
+  PANEL_IDS.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) spy.observe(el);
+  });
+}
+
+/* Motion spring micro-interactions on buttons */
+if (window.Motion && Motion.animate) {
+  document.addEventListener("pointerdown", (e) => {
+    const el = e.target.closest("button, .chip");
+    if (!el || el.disabled) return;
+    Motion.animate(el, { scale: [0.94, 1] }, { type: "spring", stiffness: 500, damping: 18 });
+  });
+}
+
+loadHistory();
+</script>
+</body>
+</html>

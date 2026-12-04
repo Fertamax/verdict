@@ -39,6 +39,7 @@ sys.path.insert(0, str(ROOT))
 
 from tailscout.coingecko_client import ApiError, TailScoutClient  # noqa: E402
 from tailscout.creator_client import CreatorClient  # noqa: E402
+from tailscout.launch_client import LaunchClient  # noqa: E402
 from tailscout.memo import ATTRIBUTION, render_memo  # noqa: E402
 from tailscout.mint_client import MintClient  # noqa: E402
 from tailscout.pumpfun_client import PumpFunClient  # noqa: E402
@@ -58,6 +59,7 @@ _rugcheck = RugCheckClient(min_interval=1.0)
 _pumpfun = PumpFunClient(min_interval=1.0)
 _mint_client = MintClient(min_interval=1.0)
 _creator_client = CreatorClient(min_interval=1.0, rpc_min_interval=1.0)
+_launch_client = LaunchClient(min_interval=1.0, rpc_min_interval=1.0)
 _eval_lock = threading.Lock()
 _db_lock = threading.Lock()
 _trending_cache: dict = {"at": 0.0, "payload": None}
@@ -213,11 +215,13 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
     curve_data = _pumpfun.get(addr)
     mint_data = _mint_client.get(addr)
     creator_data = _creator_client.get(addr, rugcheck=rc_data)
+    launch_data = _launch_client.get(
+        addr, payload=_creator_client.launch_payload(addr))
     dex_id = _dex_id(pool)
     verdict = evaluate(
         attrs, info, rugcheck=rc_data, mint=mint_data,
         curve_stage=(curve_data.stage if curve_data is not None else None),
-        dex_id=dex_id, creator=creator_data)
+        dex_id=dex_id, creator=creator_data, launch=launch_data)
     entry = verdict.to_dict()
     entry["token"] = addr
     backend = "coingecko" if _client.use_coingecko else "geckoterminal"
@@ -262,6 +266,10 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
                                  if mint_data is not None else "unavailable"),
             "creator": (creator_data.source
                         if creator_data is not None else "unavailable"),
+            "launch_bundle": (launch_data.source
+                              if launch_data is not None else "unavailable"),
+            "dev_sold": (launch_data.source
+                         if launch_data is not None else "unavailable"),
         },
     })
     if curve_data is not None:
@@ -280,6 +288,10 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
         entry["creator"] = creator_data.to_dict()
     elif _creator_client.last_error:
         entry["creator_error"] = _creator_client.last_error
+    if launch_data is not None:
+        entry["launch"] = launch_data.to_dict()
+    elif _launch_client.last_error:
+        entry["launch_error"] = _launch_client.last_error
     if info_error:
         entry["info_error"] = info_error
     return entry
