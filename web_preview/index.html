@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verdict: Solana Token Due Diligence (Demo preview)</title>
-<meta name="description" content="Verdict screens Solana tokens against 18 fixed, published risk rules and writes a due-diligence memo per token. Every figure carries its source.">
+<meta name="description" content="Verdict screens Solana tokens against 20 fixed, published risk rules and writes a due-diligence memo per token. Every figure carries its source.">
 <link rel="icon" href="/logo.webp">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css">
 <style>
@@ -96,6 +96,12 @@
   #slideDots .swiper-pagination-bullet-active { background: var(--mint); opacity: 1; }
 
   section.panel { max-width: 980px; margin: 0 auto; padding: 44px 22px 56px; }
+  .demo-banner {
+    position: relative; z-index: 2; text-align: center;
+    background: rgba(232,197,71,.10); color: var(--amber);
+    border-bottom: 1px solid rgba(232,197,71,.30);
+    font-size: 13px; padding: 9px 16px;
+  }
   .kicker { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--mint); margin-bottom: 10px; }
   h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(34px, 6vw, 56px); line-height: 1.08; margin-bottom: 14px; }
   h2 { font-family: var(--serif); font-weight: 400; font-size: clamp(26px, 4vw, 38px); line-height: 1.15; margin-bottom: 12px; }
@@ -154,6 +160,12 @@
     border: 1px solid var(--line); color: var(--muted); border-radius: 999px; padding: 3px 10px;
   }
   .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 20px; }
+  .chart-box { margin-top: 20px; background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .chart-box .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .chart-box .chart-title { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .chart-box .chart-note { font-size: 12px; color: var(--muted); }
+  #priceChart { width: 100%; height: 300px; margin-top: 8px; }
+  .chart-empty { padding: 28px 6px; text-align: center; color: var(--muted); font-size: 14px; }
   .figure { background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   .figure .k { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .figure .v { font-size: 17px; margin-top: 3px; }
@@ -202,12 +214,6 @@
     position: relative; z-index: 1; text-align: center;
     color: var(--muted); font-size: 12.5px; padding: 8px 22px 30px;
   }
-  .demo-banner {
-    position: relative; z-index: 2; text-align: center;
-    background: rgba(232,197,71,.10); color: var(--amber);
-    border-bottom: 1px solid rgba(232,197,71,.30);
-    font-size: 13px; padding: 9px 16px;
-  }
   @media (max-width: 640px) {
     header { padding: 10px 14px; }
     .brand .tag { display: none; }
@@ -248,7 +254,7 @@
         <section class="panel" id="check">
           <div class="kicker">Solana token due diligence</div>
           <h1>Every token gets a verdict.</h1>
-          <p class="lead">Paste a Solana token address. Verdict runs 18 fixed, published risk rules against live onchain data and shows every figure with its source. Missing data stays unknown. Nothing is invented.</p>
+          <p class="lead">Paste a Solana token address. Verdict runs 20 fixed, published risk rules against live onchain data and shows every figure with its source. Missing data stays unknown. Nothing is invented.</p>
 
           <div class="check-box">
             <div class="check-row">
@@ -273,7 +279,7 @@
         <section class="panel" id="trending">
           <div class="kicker">Live scout</div>
           <h2>Trending pools, screened.</h2>
-          <p class="lead">The five most active Solana pools right now, run through the same 18 rules. Tap any card to open its full memo.</p>
+          <p class="lead">The five most active Solana pools right now, run through the same 20 rules. Tap any card to open its full memo.</p>
           <div style="margin-top:20px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
             <button class="ghost" id="trendingBtn" type="button">Refresh trending</button>
             <span class="small muted" id="trendingStatus"></span>
@@ -285,13 +291,13 @@
       <div class="swiper-slide">
         <section class="panel" id="rules">
           <div class="kicker">Published rules</div>
-          <h2>18 rules. No hidden score.</h2>
+          <h2>20 rules. No hidden score.</h2>
           <p class="lead">Every rule below is fixed and public. One fail drops the token. Thresholds marked PROPOSAL are Verdict proposals, not sourced constants, and memos say so.</p>
           <table>
             <thead><tr><th>Rule</th><th>Pass</th><th>Warn</th><th>Fail</th><th>Source</th></tr></thead>
             <tbody id="rulesBody"></tbody>
           </table>
-          <p class="small muted" style="margin-top:16px;">Still uncovered, stated plainly: bundle still-held share (needs a slot-level launch trace), dev-already-sold (needs creator trade history), per-wallet wash churn (needs a trade stream), and lock cancel or recipient-change permissions (needs locker-program account reads; RugCheck does not expose them). A pass filters common traps only. It is not a safety guarantee and not financial advice.</p>
+          <p class="small muted" style="margin-top:16px;">Still uncovered, stated plainly: per-wallet wash churn (needs a trade stream), lock cancel or recipient-change permissions (needs locker-program account reads; RugCheck does not expose them), and bundle or dev-exit data for non-pump.fun launches (no free launch record; pumpdata groups launch buys by a first-10-seconds window, not exact slot). A pass filters common traps only. It is not a safety guarantee and not financial advice.</p>
         </section>
       </div>
 
@@ -315,7 +321,7 @@
         <section class="panel" id="about">
           <div class="kicker">About Verdict</div>
           <h2>How it works.</h2>
-          <p>Verdict fetches Solana pool and token data, reads the mint account and the pump.fun bonding-curve stage directly from Solana RPC, pulls the RugCheck report for LP lock and holder data, and traces the paying wallet behind each launch. Then it applies 18 fixed rules and writes a memo where every figure carries its source label.</p>
+          <p>Verdict fetches Solana pool and token data, reads the mint account and the pump.fun bonding-curve stage directly from Solana RPC, pulls the RugCheck report for LP lock and holder data, and traces the paying wallet behind each launch. Then it applies 20 fixed rules and writes a memo where every figure carries its source label.</p>
           <h3>Data sources</h3>
           <ul class="plain">
             <li>CoinGecko Onchain API for pools, token info, and prices, with the GeckoTerminal public API as the no-key fallback.</li>
@@ -345,11 +351,8 @@
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/motion@11/dist/motion.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
-"use strict";
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-
 /* DEMO MODE (preview copy only): when the local API is unreachable,
    fall back to saved sample JSON so the design can be judged live. */
 async function apiJson(path, demoPath) {
@@ -363,6 +366,10 @@ async function apiJson(path, demoPath) {
     return { data: await res.json(), demo: true };
   }
 }
+
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 /* ---------- Animated background: drifting mint particles ---------- */
 (function bg() {
@@ -434,7 +441,8 @@ const RULE_SOURCE = {
   mutable_metadata: "metadata", wash_proxy: "wash",
   single_sided_pool: "single_sided", lp_lock_permissions: "lock_permissions",
   pool_provenance: "provenance", token2022_latent_authority: "latent_authority",
-  creator_history: "creator"
+  creator_history: "creator",
+  dev_already_sold: "dev_sold", bundle_still_held: "launch_bundle"
 };
 const SOURCE_LABEL = {
   "coingecko": "CoinGecko", "geckoterminal": "GeckoTerminal",
@@ -447,6 +455,7 @@ const SOURCE_LABEL = {
   "solana-rpc-mint": "Solana RPC (mint account)",
   "solana-rpc-payer": "Solana RPC (creation-tx payer)",
   "pumpdata-launch": "pumpdata.fun (launch record)",
+  "pumpdata-launch+solana-rpc-balance": "pumpdata.fun (launch record) + Solana RPC (payer balance)",
   "pumpdata-deployer": "pumpdata.fun (deployer record)",
   "rugcheck-creator": "RugCheck (creator field)",
   "unavailable": "unavailable"
@@ -494,6 +503,11 @@ function renderVerdict(data) {
   const payer = creator.payer_wallet;
   const payerShort = (typeof payer === "string" && payer.length > 9) ? payer.slice(0, 4) + "…" + payer.slice(-4) : (payer || "unknown");
   const creatorTxt = (typeof prior === "number") ? prior + " prior launches (payer " + payerShort + ")" : "unknown";
+  const launch = e.launch || {};
+  const devSoldTxt = (typeof launch.dev_initial_share_pct === "number" && typeof launch.dev_current_pct === "number")
+    ? "bought " + launch.dev_initial_share_pct.toFixed(1) + "% at launch, holds " + launch.dev_current_pct.toFixed(2) + "% now" : "unknown";
+  const bundleTxt = (typeof launch.launching_hold_now_pct === "number")
+    ? launch.launching_hold_now_pct.toFixed(1) + "% still held" + (typeof launch.bundle_supply_share_pct === "number" ? " (took " + launch.bundle_supply_share_pct.toFixed(1) + "% at creation)" : "") : "unknown";
   const stageMap = { on_curve: "on curve (complete=false)", graduated: "graduated (complete=true)", not_pumpfun: "not a pump.fun token", unknown: "unknown" };
 
   const figures = [
@@ -510,7 +524,9 @@ function renderVerdict(data) {
     ["Token program", program, srcLabel(sources, "token2022")],
     ["Metadata", mutable, srcLabel(sources, "metadata")],
     ["Bonding curve stage", stageMap[e.curve_stage] || "unknown", srcLabel(sources, "curve_stage")],
-    ["Creator prior launches", creatorTxt, srcLabel(sources, "creator")]
+    ["Creator prior launches", creatorTxt, srcLabel(sources, "creator")],
+    ["Dev launch buy vs now", devSoldTxt, srcLabel(sources, "dev_sold")],
+    ["Launch bundle still held", bundleTxt, srcLabel(sources, "launch_bundle")]
   ];
 
   const rulesRows = (e.rules || []).map((r) =>
@@ -535,6 +551,9 @@ function renderVerdict(data) {
       "<div class='figures'>" + figures.map((f) =>
         "<div class='figure'><div class='k'>" + esc(f[0]) + "</div><div class='v'>" + esc(f[1]) + "</div><div class='s'>" + esc(f[2]) + "</div></div>"
       ).join("") + "</div>" +
+      "<div class='chart-box'><div class='chart-head'><span class='chart-title'>Price, hourly</span>" +
+      "<span class='chart-note' id='chartNote'>Loading chart...</span></div>" +
+      "<div id='priceChart'></div></div>" +
       "<table><thead><tr><th>Rule</th><th>Status</th><th>Detail</th><th>Source</th></tr></thead><tbody>" + rulesRows + "</tbody></table>" +
       "<details class='memo'><summary>Full due-diligence memo (markdown)</summary><pre>" + esc(data.memo_md || "") + "</pre></details>" +
       "<p class='small muted' style='margin-top:14px;'>" + esc(data.attribution || "") + "</p>" +
@@ -551,15 +570,56 @@ function renderVerdict(data) {
   }
 }
 
+let priceChart = null;
+async function loadChart(mint) {
+  const note = $("chartNote"), box = $("priceChart");
+  if (!note || !box) return;
+  if (priceChart) { priceChart.remove(); priceChart = null; }
+  box.innerHTML = "";
+  try {
+    const { data, demo } = await apiJson("/api/chart?mint=" + encodeURIComponent(mint), "demo/chart_BONK.json");
+    if (data.error) throw new Error(data.error);
+    const candles = data.candles || [];
+    if (!candles.length) {
+      note.textContent = "Source: GeckoTerminal";
+      box.innerHTML = "<div class='chart-empty'>" + esc(data.note || "No chart data for this token.") + "</div>";
+      return;
+    }
+    note.textContent = candles.length + " hourly candles, source: GeckoTerminal" + (data.cached ? " (cached)" : "") + (demo ? " (demo data)" : "");
+    if (!window.LightweightCharts) {
+      box.innerHTML = "<div class='chart-empty'>Chart library did not load. The verdict above is unaffected.</div>";
+      return;
+    }
+    priceChart = LightweightCharts.createChart(box, {
+      layout: { background: { color: "transparent" }, textColor: "#9aa5a0", fontFamily: "inherit" },
+      grid: { vertLines: { color: "rgba(255,255,255,.05)" }, horzLines: { color: "rgba(255,255,255,.05)" } },
+      timeScale: { borderColor: "rgba(255,255,255,.12)", timeVisible: true },
+      rightPriceScale: { borderColor: "rgba(255,255,255,.12)" },
+      autoSize: true
+    });
+    const series = priceChart.addCandlestickSeries({
+      upColor: "#14f195", downColor: "#ff5c5c",
+      borderUpColor: "#14f195", borderDownColor: "#ff5c5c",
+      wickUpColor: "#14f195", wickDownColor: "#ff5c5c"
+    });
+    series.setData(candles.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
+    priceChart.timeScale().fitContent();
+  } catch (err) {
+    note.textContent = "Source: GeckoTerminal";
+    box.innerHTML = "<div class='chart-empty'>Chart unavailable: " + esc(err.message) + "</div>";
+  }
+}
+
 async function runCheck(mint) {
   const btn = $("checkBtn"), status = $("checkStatus");
   btn.disabled = true;
   status.className = "status-line";
-  status.textContent = "Running 18 rules against live data. This can take up to a minute.";
+  status.textContent = "Running 20 rules against live data. This can take up to a minute.";
   try {
     const { data, demo } = await apiJson("/api/check?mint=" + encodeURIComponent(mint), "demo/check_BONK.json");
     if (data.error) throw new Error(data.error);
     renderVerdict(data);
+    loadChart(mint);
     status.textContent = demo
       ? "Demo data. Live checks run with the local server."
       : (data.cached
@@ -679,7 +739,9 @@ const RULES = [
   ["lp_lock_permissions", "burned (no permissions apply)", "cliff >50% of locker USD on one date (PROPOSAL)", "none (permissions not exposed, stays unknown)", "RugCheck (lockers)"],
   ["pool_provenance", "graduated, or LP burned", "no graduation + LP locked <90%", "none", "Solana RPC (pump.fun BondingCurve)"],
   ["token2022_latent_authority", "classic SPL, or no live set-authority on benign extensions", "hook null programId / fee 0 bps with live authority", "none", "Solana RPC (mint account)"],
-  ["creator_history", "payer 0-5 prior launches", "payer 6-19 prior", "payer 20+ prior, or prior confirmed rug", "pumpdata.fun / Solana RPC"]
+  ["creator_history", "payer 0-5 prior launches", "payer 6-19 prior", "payer 20+ prior, or prior confirmed rug", "pumpdata.fun / Solana RPC"],
+  ["dev_already_sold", "dev holds most of launch buy", ">=50% of launch buy sold or moved", ">=90% of launch buy sold or moved", "pumpdata.fun + Solana RPC"],
+  ["bundle_still_held", "launch buyers hold <10%", "launch buyers hold 10-25%", "launch buyers hold >=25%", "pumpdata.fun"]
 ];
 $("rulesBody").innerHTML = RULES.map((r) =>
   "<tr><td class='mono'>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td><td>" + esc(r[2]) + "</td><td>" + esc(r[3]) + "</td><td class='src'>" + esc(r[4]) + "</td></tr>"

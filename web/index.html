@@ -154,6 +154,12 @@
     border: 1px solid var(--line); color: var(--muted); border-radius: 999px; padding: 3px 10px;
   }
   .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 20px; }
+  .chart-box { margin-top: 20px; background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .chart-box .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .chart-box .chart-title { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .chart-box .chart-note { font-size: 12px; color: var(--muted); }
+  #priceChart { width: 100%; height: 300px; margin-top: 8px; }
+  .chart-empty { padding: 28px 6px; text-align: center; color: var(--muted); font-size: 14px; }
   .figure { background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   .figure .k { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .figure .v { font-size: 17px; margin-top: 3px; }
@@ -337,6 +343,7 @@
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/motion@11/dist/motion.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -522,6 +529,9 @@ function renderVerdict(data) {
       "<div class='figures'>" + figures.map((f) =>
         "<div class='figure'><div class='k'>" + esc(f[0]) + "</div><div class='v'>" + esc(f[1]) + "</div><div class='s'>" + esc(f[2]) + "</div></div>"
       ).join("") + "</div>" +
+      "<div class='chart-box'><div class='chart-head'><span class='chart-title'>Price, hourly</span>" +
+      "<span class='chart-note' id='chartNote'>Loading chart...</span></div>" +
+      "<div id='priceChart'></div></div>" +
       "<table><thead><tr><th>Rule</th><th>Status</th><th>Detail</th><th>Source</th></tr></thead><tbody>" + rulesRows + "</tbody></table>" +
       "<details class='memo'><summary>Full due-diligence memo (markdown)</summary><pre>" + esc(data.memo_md || "") + "</pre></details>" +
       "<p class='small muted' style='margin-top:14px;'>" + esc(data.attribution || "") + "</p>" +
@@ -538,6 +548,47 @@ function renderVerdict(data) {
   }
 }
 
+let priceChart = null;
+async function loadChart(mint) {
+  const note = $("chartNote"), box = $("priceChart");
+  if (!note || !box) return;
+  if (priceChart) { priceChart.remove(); priceChart = null; }
+  box.innerHTML = "";
+  try {
+    const res = await fetch("/api/chart?mint=" + encodeURIComponent(mint));
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    const candles = data.candles || [];
+    if (!candles.length) {
+      note.textContent = "Source: GeckoTerminal";
+      box.innerHTML = "<div class='chart-empty'>" + esc(data.note || "No chart data for this token.") + "</div>";
+      return;
+    }
+    note.textContent = candles.length + " hourly candles, source: GeckoTerminal" + (data.cached ? " (cached)" : "");
+    if (!window.LightweightCharts) {
+      box.innerHTML = "<div class='chart-empty'>Chart library did not load. The verdict above is unaffected.</div>";
+      return;
+    }
+    priceChart = LightweightCharts.createChart(box, {
+      layout: { background: { color: "transparent" }, textColor: "#9aa5a0", fontFamily: "inherit" },
+      grid: { vertLines: { color: "rgba(255,255,255,.05)" }, horzLines: { color: "rgba(255,255,255,.05)" } },
+      timeScale: { borderColor: "rgba(255,255,255,.12)", timeVisible: true },
+      rightPriceScale: { borderColor: "rgba(255,255,255,.12)" },
+      autoSize: true
+    });
+    const series = priceChart.addCandlestickSeries({
+      upColor: "#14f195", downColor: "#ff5c5c",
+      borderUpColor: "#14f195", borderDownColor: "#ff5c5c",
+      wickUpColor: "#14f195", wickDownColor: "#ff5c5c"
+    });
+    series.setData(candles.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
+    priceChart.timeScale().fitContent();
+  } catch (err) {
+    note.textContent = "Source: GeckoTerminal";
+    box.innerHTML = "<div class='chart-empty'>Chart unavailable: " + esc(err.message) + "</div>";
+  }
+}
+
 async function runCheck(mint) {
   const btn = $("checkBtn"), status = $("checkStatus");
   btn.disabled = true;
@@ -548,6 +599,7 @@ async function runCheck(mint) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
     renderVerdict(data);
+    loadChart(mint);
     status.textContent = data.cached
       ? "Served from the local check history (under 15 minutes old)."
       : "Live check complete and stored in history.";

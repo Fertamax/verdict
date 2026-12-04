@@ -1,11 +1,13 @@
 """Verdict web app backend (Python stdlib only).
 
-Serves the single-page UI and wraps the existing 18-rule engine
-(tailscout.scout pipeline) behind three JSON endpoints:
+Serves the single-page UI and wraps the existing 20-rule engine
+(tailscout.scout pipeline) behind JSON endpoints:
 
     GET /                      -> index.html
     GET /api/check?mint=<addr> -> full evaluation for one token
                                   (verdict JSON + memo markdown)
+    GET /api/chart?mint=<addr> -> hourly OHLCV candles for the token's
+                                  top pool (GeckoTerminal public API)
     GET /api/trending          -> scout trending pools, limit 5
     GET /api/history           -> recent checks from SQLite
 
@@ -37,6 +39,7 @@ WEB_DIR = Path(__file__).resolve().parent
 ROOT = WEB_DIR.parent
 sys.path.insert(0, str(ROOT))
 
+from tailscout.chart_client import fetch_ohlcv  # noqa: E402
 from tailscout.coingecko_client import ApiError, TailScoutClient  # noqa: E402
 from tailscout.creator_client import CreatorClient  # noqa: E402
 from tailscout.launch_client import LaunchClient  # noqa: E402
@@ -49,6 +52,8 @@ from tailscout.rules import evaluate  # noqa: E402
 DB_PATH = WEB_DIR / "verdict.db"
 CACHE_SECONDS = 15 * 60
 TRENDING_CACHE_SECONDS = 5 * 60
+CHART_CACHE_SECONDS = 5 * 60
+CHART_LIMIT = 100
 TRENDING_LIMIT = 5
 MINT_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 
@@ -63,6 +68,7 @@ _launch_client = LaunchClient(min_interval=1.0, rpc_min_interval=1.0)
 _eval_lock = threading.Lock()
 _db_lock = threading.Lock()
 _trending_cache: dict = {"at": 0.0, "payload": None}
+_chart_cache: dict = {}  # mint -> {"at": monotonic, "payload": dict}
 
 
 # ---------------------------------------------------------------- DB
@@ -387,6 +393,46 @@ def trending() -> dict:
     return payload
 
 
+def chart(mint: str) -> dict:
+    """Hourly OHLCV candles for the token's top pool (GeckoTerminal).
+
+    Honest empty state: no pool or no upstream data returns an empty
+    candle list with a note, never fabricated prices. Cached 5 min.
+    """
+    now = time.monotonic()
+    hit = _chart_cache.get(mint)
+    if hit is not None and now - hit["at"] < CHART_CACHE_SECONDS:
+        payload = dict(hit["payload"])
+        payload["cached"] = True
+        return payload
+    base = {
+        "mint": mint,
+        "timeframe": "hour",
+        "source": "GeckoTerminal",
+        "attribution": ATTRIBUTION,
+        "cached": False,
+    }
+    pools = _token_pools(mint)
+    pool = _top_pool(pools)
+    pool_address = (pool.get("attributes") or {}).get("address")
+    if not pool_address:
+        payload = {**base, "pool": None, "candles": [],
+                   "note": "no pool found for this token"}
+        _chart_cache[mint] = {"at": now, "payload": payload}
+        return payload
+    candles = fetch_ohlcv(pool_address, "hour", CHART_LIMIT)
+    if candles is None:
+        payload = {**base, "pool": pool_address, "candles": [],
+                   "note": "chart data unavailable from GeckoTerminal"}
+    elif not candles:
+        payload = {**base, "pool": pool_address, "candles": [],
+                   "note": "no hourly candles for this pool yet"}
+    else:
+        payload = {**base, "pool": pool_address, "candles": candles}
+    _chart_cache[mint] = {"at": now, "payload": payload}
+    return payload
+
+
 # -------------------------------------------------------------- HTTP
 class Handler(BaseHTTPRequestHandler):
     server_version = "VerdictWeb/1.0"
@@ -430,6 +476,14 @@ class Handler(BaseHTTPRequestHandler):
                                  "base58 Solana address (32-44 chars)"})
                     return
                 self._json(200, check_mint(mint))
+            elif route == "/api/chart":
+                mint = (qs.get("mint") or [""])[0].strip()
+                if not MINT_RE.match(mint):
+                    self._json(400, {
+                        "error": "invalid mint address: expected a "
+                                 "base58 Solana address (32-44 chars)"})
+                    return
+                self._json(200, chart(mint))
             elif route == "/api/trending":
                 self._json(200, trending())
             elif route == "/api/history":
