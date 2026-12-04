@@ -99,5 +99,35 @@ class TestEnvKeyConfig(unittest.TestCase):
                 os.environ["COINGECKO_API_KEY"] = old_key
 
 
+class TestCorsHeaders(unittest.TestCase):
+    """Cross-origin GETs must be allowed for static frontends."""
+
+    def _handler(self):
+        import io
+        from unittest.mock import MagicMock
+        h = server.Handler.__new__(server.Handler)
+        h.wfile = io.BytesIO()
+        h._headers_buffer = []
+        h.send_response = MagicMock()
+        h.send_header = MagicMock(
+            side_effect=lambda k, v: h._headers_buffer.append((k, v)))
+        h.end_headers = MagicMock()
+        return h
+
+    def test_send_includes_cors_origin(self):
+        h = self._handler()
+        h._send(200, b"{}", "application/json")
+        self.assertIn(("Access-Control-Allow-Origin", "*"),
+                      h._headers_buffer)
+
+    def test_options_preflight(self):
+        h = self._handler()
+        h.do_OPTIONS()
+        h.send_response.assert_called_once_with(204)
+        names = {k for k, _ in h._headers_buffer}
+        self.assertIn("Access-Control-Allow-Origin", names)
+        self.assertIn("Access-Control-Allow-Methods", names)
+
+
 if __name__ == "__main__":
     unittest.main()

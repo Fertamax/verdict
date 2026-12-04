@@ -106,11 +106,12 @@ client also reads `COINGECKO_API_KEY` and `COINGECKO_PLAN` from the
 real environment, which always takes precedence over `.env`. With no
 key set, Verdict falls back to the GeckoTerminal public API.
 
-On Render, set the same two names in the service dashboard under
-Environment: `COINGECKO_API_KEY` (your key) and `COINGECKO_PLAN`
-(`pro` for Pro or Analyst keys, `demo` otherwise). Paste the key
-into the Render dashboard only, never into chat, code, or this repo.
-The hosted service runs keyless until those variables are set.
+On Railway (or any host), set the same two names in the service
+dashboard under Variables: `COINGECKO_API_KEY` (your key) and
+`COINGECKO_PLAN` (`pro` for Pro or Analyst keys, `demo` otherwise).
+Paste the key into the host dashboard only, never into chat, code,
+or this repo. The hosted service runs keyless until those
+variables are set.
 
 The key value is never printed, logged, or written into any output
 file. Keep it in `.env` or the environment only.
@@ -377,17 +378,20 @@ python3 web/server.py        # or: ./web/run.sh
   rule table, and full memo), Trending (live scout cards), Rules
   (the 20 published rules), History (SQLite-backed recent checks),
   About (methodology, attribution, honest limits).
-- Live preview (Render free tier): <!-- TODO after deploy: replace
-  with the real URL --> `https://<verdict-service>.onrender.com`.
-  The free tier sleeps after 15 minutes idle and takes about a
-  minute to wake; the Check panel says so when the first request
-  is slow. An external ping to `/api/health` every 10 minutes
-  keeps the service awake (750 free hours per month covers a
-  month of uptime; sleeping time does not consume quota). The
-  ping is documented here only and is enabled after deploy, once
-  the URL exists.
-- History on ephemeral hosts: the free tier wipes `verdict.db` on
-  wake and redeploy, so on boot an empty checks table is seeded
+- Live app: https://verdict-production-7525f284.up.railway.app
+  (Railway, deployed from this repo; the same server serves the
+  web UI at `/` and the JSON API under `/api/*`). Checks run
+  live against public data in keyless mode; set
+  `COINGECKO_API_KEY` and `COINGECKO_PLAN=pro` in the host
+  environment to use the keyed CoinGecko endpoints. The Railway
+  trial keeps the service always on through the judging window;
+  on the free plan after the trial the service may sleep after
+  5 to 10 idle minutes and wake on the next request, and the
+  Check panel says so when the first request is slow. The short
+  link https://verdict-watch.pages.dev redirects to the live
+  app.
+- History on ephemeral hosts: ephemeral storage wipes
+  `verdict.db` on redeploy, so on boot an empty checks table is seeded
   from the saved 2026-12-04 live-run history in
   `sample_output/web_2026-12-04/history.json`. Seeded rows are
   labeled `seed` in the source column; checks made after boot are
@@ -454,13 +458,14 @@ Still uncovered, in roadmap order:
 - Per-creator confirmed-rug flags: no live source exposes them yet,
   so the creator_history rug branch stays dormant until one does.
 
-Hosting limits (live preview on Render free tier): the service
-sleeps after 15 minutes idle and the first request after sleep
-takes about a minute; check history is per session because the
-filesystem is ephemeral, with the boot seed above keeping the
-History panel populated; and the hosted service runs keyless on
-the GeckoTerminal public API unless `COINGECKO_API_KEY` and
-`COINGECKO_PLAN` are set in the Render dashboard, in which case
+Hosting limits (live app on Railway): the trial keeps the
+service always on; on the free plan after the trial it may sleep
+after 5 to 10 idle minutes and the first request after sleep is
+slower; check history is per session because the filesystem is
+ephemeral, with the boot seed above keeping the History panel
+populated; and the hosted service runs keyless on the
+GeckoTerminal public API unless `COINGECKO_API_KEY` and
+`COINGECKO_PLAN` are set in the Railway dashboard, in which case
 the same checks run on CoinGecko data. Keyless and keyed modes
 run the identical 20 rules; only the pool and token-info source
 changes, and every figure keeps its source label either way.
