@@ -5,7 +5,10 @@ Serves the single-page UI and wraps the existing 21-rule engine
 
     GET /                      -> index.html
     GET /api/check?mint=<addr> -> full evaluation for one token
-                                  (verdict JSON + memo markdown)
+                                  (verdict JSON + memo markdown;
+                                  entry.holders carries the top-20
+                                  holders list, RugCheck first with
+                                  a Solana RPC fallback)
     GET /api/chart?mint=<addr> -> hourly OHLCV candles for the token's
                                   top pool (GeckoTerminal public API)
     GET /api/trending          -> scout trending pools, limit 5
@@ -43,6 +46,7 @@ from tailscout.chart_client import fetch_ohlcv  # noqa: E402
 from tailscout.coingecko_client import ApiError, TailScoutClient  # noqa: E402
 from tailscout.creator_client import CreatorClient  # noqa: E402
 from tailscout.dexscreener_client import DexScreenerClient  # noqa: E402
+from tailscout.holders_client import HoldersClient  # noqa: E402
 from tailscout.jupiter_client import JupiterClient  # noqa: E402
 from tailscout.launch_client import LaunchClient  # noqa: E402
 from tailscout.locker_client import LockerClient  # noqa: E402
@@ -74,6 +78,7 @@ _dexscreener = DexScreenerClient()
 _jupiter = JupiterClient()
 _locker_client = LockerClient(min_interval=1.0)
 _trades = TradesClient()
+_holders_client = HoldersClient(min_interval=1.0)
 _eval_lock = threading.Lock()
 _db_lock = threading.Lock()
 _trending_cache: dict = {"at": 0.0, "payload": None}
@@ -295,15 +300,25 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
     dex_id = _dex_id(pool)
     ds_data = _dexscreener.get(addr, attrs.get("address"))
     jup_data = _jupiter.get(addr)
+    decimals = info.get("decimals")
+    amount = (10 ** int(decimals)
+              if isinstance(decimals, (int, float))
+              and not isinstance(decimals, bool)
+              and 0 <= int(decimals) <= 18 else 1_000_000)
+    sell_quote = _jupiter.quote_sell(addr, amount)
+    ticker_matches = (_jupiter.search_symbol(str(info["symbol"]))
+                      if info.get("symbol") else None)
     trades_data = _trades.get(attrs.get("address"))
     locker_data = (_locker_client.get(rc_data.lockers)
                    if rc_data is not None and rc_data.lockers else None)
+    holders_data = _holders_client.get(addr, rugcheck=rc_data)
     verdict = evaluate(
         attrs, info, rugcheck=rc_data, mint=mint_data,
         curve_stage=(curve_data.stage if curve_data is not None else None),
         dex_id=dex_id, creator=creator_data, launch=launch_data,
         dexscreener=ds_data, jupiter=jup_data, trades=trades_data,
-        locker=locker_data)
+        locker=locker_data, sell_quote=sell_quote,
+        ticker_matches=ticker_matches)
     entry = verdict.to_dict()
     entry["token"] = addr
     backend = "coingecko" if _client.use_coingecko else "geckoterminal"
@@ -360,6 +375,8 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
                          if launch_data is not None else "unavailable"),
             "wash_churn": (trades_data.source
                            if trades_data is not None else "unavailable"),
+            "holders": (holders_data.source
+                        if holders_data is not None else "unavailable"),
         },
     })
     if curve_data is not None:
@@ -398,6 +415,10 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
         entry["lockers"] = locker_data.to_dict()
     elif _locker_client.last_error:
         entry["lockers_error"] = _locker_client.last_error
+    if holders_data is not None:
+        entry["holders"] = holders_data.to_dict()
+    elif _holders_client.last_error:
+        entry["holders_error"] = _holders_client.last_error
     if info_error:
         entry["info_error"] = info_error
     return entry

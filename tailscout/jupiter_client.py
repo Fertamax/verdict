@@ -75,6 +75,15 @@ class JupiterToken:
     launchpad: str | None = None
     graduated_pool: str | None = None
     holder_count: int | None = None
+    # Round-4 fields: Jupiter's own verified tag and organic score
+    # (calculation undisclosed; parsed for context, NOT used as a
+    # rule input - see risk-references-round4).
+    is_verified: bool | None = None
+    organic_score: float | None = None
+    # Total on-chain liquidity across pools (Jupiter aggregate;
+    # feeds liquidity_ratio so multi-pool majors are not judged
+    # on one pool alone).
+    total_liquidity_usd: float | None = None
     source: str = "jupiter-tokens"
 
     def to_dict(self) -> dict:
@@ -90,6 +99,9 @@ class JupiterToken:
             "launchpad": self.launchpad,
             "graduated_pool": self.graduated_pool,
             "holder_count": self.holder_count,
+            "is_verified": self.is_verified,
+            "organic_score": self.organic_score,
+            "total_liquidity_usd": self.total_liquidity_usd,
         }
 
 
@@ -150,6 +162,10 @@ def parse_token(mint: str, payload) -> JupiterToken | None:
                         else graduated if isinstance(graduated, str)
                         else None),
         holder_count=_i(token.get("holderCount")),
+        is_verified=(bool(token.get("isVerified"))
+                     if isinstance(token.get("isVerified"), bool) else None),
+        organic_score=_f(token.get("organicScore")),
+        total_liquidity_usd=_f(token.get("liquidity")),
     )
 
 
@@ -162,6 +178,8 @@ class JupiterClient:
         self.retries = retries
         self.min_interval = min_interval
         self._cache: dict[str, JupiterToken | None] = {}
+        self._quote_cache: dict[str, dict | None] = {}
+        self._symbol_cache: dict[str, list | None] = {}
         self._last_call = 0.0
         self.last_error: str | None = None
 
@@ -201,4 +219,90 @@ class JupiterClient:
                     continue
                 break
         self._cache[mint] = result
+        return result
+
+    def _get_json(self, url: str):
+        """Throttled GET returning (status, payload-or-None)."""
+        for attempt in range(self.retries):
+            self._throttle()
+            try:
+                req = urllib.request.Request(
+                    url, headers={"Accept": "application/json",
+                                  "User-Agent": USER_AGENT}, method="GET")
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    return resp.status, json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                self.last_error = f"Jupiter HTTP {e.code}"
+                if e.code == 429 and attempt < self.retries - 1:
+                    time.sleep(5 * (attempt + 1))
+                    continue
+                try:
+                    body = json.loads(e.read().decode("utf-8"))
+                except Exception:
+                    body = None
+                return e.code, body
+            except (urllib.error.URLError, TimeoutError, ValueError,
+                    OSError) as e:
+                self.last_error = f"Jupiter {type(e).__name__}: {e}"
+                if attempt < self.retries - 1:
+                    time.sleep(2 * (attempt + 1))
+                    continue
+                return None, None
+        return None, None
+
+    def quote_sell(self, mint: str, amount: int) -> dict | None:
+        """Sell-route quote (token -> SOL) via Jupiter swap quote API.
+
+        Verified live 2026-12-05 (keyless): routable tokens return
+        200 with outAmount; unroutable ones return HTTP 400 with
+        errorCode NO_ROUTES_FOUND. Returns {"routable": bool,
+        "out_amount": str|None, "error_code": str|None} or None on
+        transport failure. A quote proves a route exists; it is NOT
+        a simulated transfer (a transfer hook could still block the
+        real transaction).
+        """
+        key = f"{mint}:{amount}"
+        if key in self._quote_cache:
+            return self._quote_cache[key]
+        sol = "So11111111111111111111111111111111111111112"
+        url = (f"{JUPITER_BASE}/swap/v1/quote?inputMint={mint}"
+               f"&outputMint={sol}&amount={amount}&slippageBps=1000")
+        status, payload = self._get_json(url)
+        result: dict | None = None
+        if status == 200 and isinstance(payload, dict):
+            out = payload.get("outAmount")
+            result = {"routable": bool(out and str(out) != "0"),
+                      "out_amount": str(out) if out is not None else None,
+                      "error_code": None}
+        elif status == 400 and isinstance(payload, dict) \
+                and payload.get("errorCode") == "NO_ROUTES_FOUND":
+            result = {"routable": False, "out_amount": None,
+                      "error_code": "NO_ROUTES_FOUND"}
+        self._quote_cache[key] = result
+        return result
+
+    def search_symbol(self, symbol: str) -> list | None:
+        """Tokens sharing a symbol (ticker-collision check).
+
+        Returns [{"id", "symbol", "is_verified"}] or None on failure.
+        """
+        if symbol in self._symbol_cache:
+            return self._symbol_cache[symbol]
+        query = urllib.parse.quote(symbol, safe="")
+        status, payload = self._get_json(
+            f"{JUPITER_BASE}/tokens/v2/search?query={query}")
+        result: list | None = None
+        if status == 200 and isinstance(payload, list):
+            result = []
+            for t in payload:
+                if not isinstance(t, dict):
+                    continue
+                result.append({
+                    "id": t.get("id"),
+                    "symbol": t.get("symbol"),
+                    "is_verified": (bool(t.get("isVerified"))
+                                    if isinstance(t.get("isVerified"), bool)
+                                    else None),
+                })
+        self._symbol_cache[symbol] = result
         return result

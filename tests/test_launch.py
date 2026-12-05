@@ -245,9 +245,9 @@ class TestBundleStillHeld(unittest.TestCase):
         s, _ = self.run_rule(settling=True)
         self.assertEqual(s, UNKNOWN)
 
-    def test_rule_count_is_21(self):
+    def test_rule_count_is_29(self):
         v = evaluate(pool(), info(), now=NOW, launch=launch())
-        self.assertEqual(len(v.results), 21)
+        self.assertEqual(len(v.results), 29)
 
 
 class TestMemoLaunch(unittest.TestCase):

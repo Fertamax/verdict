@@ -41,7 +41,11 @@ ZERO_PUBKEY = "11111111111111111111111111111111"
 
 # Token-2022 ExtensionType ids (spl-token-2022 interface).
 EXT_TRANSFER_FEE_CONFIG = 1
+EXT_MINT_CLOSE_AUTHORITY = 3
+EXT_CONFIDENTIAL_TRANSFER_MINT = 4
 EXT_DEFAULT_ACCOUNT_STATE = 6
+EXT_INTEREST_BEARING_CONFIG = 10
+EXT_SCALED_UI_AMOUNT = 25
 EXT_NON_TRANSFERABLE = 9
 EXT_PERMANENT_DELEGATE = 12
 EXT_TRANSFER_HOOK = 14
@@ -87,6 +91,17 @@ class MintData:
     default_account_state: str | None = None  # initialized|frozen|uninitialized
     transfer_fee_bps: int | None = None
     transfer_fee_authority: str | None = None
+    # Extended issuer controls (round 4, risk-references-round4):
+    # confidential transfers hide balances/amounts; scaled-UI and
+    # interest-bearing change the DISPLAYED balance via a live
+    # authority; mint close authority can close the mint account.
+    confidential_transfer: bool = False
+    confidential_authority: str | None = None
+    scaled_ui_multiplier: str | None = None
+    scaled_ui_authority: str | None = None
+    interest_bearing: bool = False
+    interest_rate_authority: str | None = None
+    mint_close_authority: str | None = None
     note: str | None = None
     source: str = "solana-rpc-mint"
 
@@ -105,6 +120,13 @@ class MintData:
             "default_account_state": self.default_account_state,
             "transfer_fee_bps": self.transfer_fee_bps,
             "transfer_fee_authority": self.transfer_fee_authority,
+            "confidential_transfer": self.confidential_transfer,
+            "confidential_authority": self.confidential_authority,
+            "scaled_ui_multiplier": self.scaled_ui_multiplier,
+            "scaled_ui_authority": self.scaled_ui_authority,
+            "interest_bearing": self.interest_bearing,
+            "interest_rate_authority": self.interest_rate_authority,
+            "mint_close_authority": self.mint_close_authority,
             "note": self.note,
         }
 
@@ -149,9 +171,28 @@ def parse_mint_jsonparsed(mint: str, account: dict) -> MintData:
         elif name == "transferHook":
             out.transfer_hook_program = _pubkey_or_none(state.get("programId"))
             out.transfer_hook_authority = _pubkey_or_none(state.get("authority"))
-        elif name == "pausable":
+        elif name in ("pausable", "pausableConfig"):
+            # jsonParsed name is "pausableConfig" (verified live
+            # 2026-12-05 on TSLAx); older docs say "pausable".
             out.pausable = True
             out.paused = bool(state.get("paused"))
+        elif name == "confidentialTransferMint":
+            out.confidential_transfer = True
+            out.confidential_authority = _pubkey_or_none(
+                state.get("authority"))
+        elif name in ("scaledUiAmountConfig", "scaledUiAmount"):
+            mult = state.get("multiplier")
+            out.scaled_ui_multiplier = (
+                str(mult) if mult is not None else None)
+            out.scaled_ui_authority = _pubkey_or_none(
+                state.get("authority"))
+        elif name == "interestBearingConfig":
+            out.interest_bearing = True
+            out.interest_rate_authority = _pubkey_or_none(
+                state.get("rateAuthority"))
+        elif name == "mintCloseAuthority":
+            out.mint_close_authority = _pubkey_or_none(
+                state.get("closeAuthority"))
         elif name == "nonTransferable":
             out.non_transferable = True
         elif name == "defaultAccountState":
@@ -227,6 +268,18 @@ def parse_mint_base64(mint: str, account: dict) -> MintData:
             newer_bps = struct.unpack_from("<H", value, 106)[0]
             out.transfer_fee_bps = max(older_bps, newer_bps)
             out.transfer_fee_authority = _pubkey_or_none(b58encode(value[:32]))
+        elif ext_type == EXT_MINT_CLOSE_AUTHORITY and len(value) >= 32:
+            out.mint_close_authority = _pubkey_or_none(b58encode(value[:32]))
+        elif ext_type == EXT_CONFIDENTIAL_TRANSFER_MINT and len(value) >= 32:
+            out.confidential_transfer = True
+            out.confidential_authority = _pubkey_or_none(b58encode(value[:32]))
+        elif ext_type == EXT_INTEREST_BEARING_CONFIG and len(value) >= 32:
+            out.interest_bearing = True
+            out.interest_rate_authority = _pubkey_or_none(b58encode(value[:32]))
+        elif ext_type == EXT_SCALED_UI_AMOUNT and len(value) >= 40:
+            out.scaled_ui_authority = _pubkey_or_none(b58encode(value[:32]))
+            mult = struct.unpack_from("<d", value, 32)[0]
+            out.scaled_ui_multiplier = repr(mult)
         pos += ext_len
     return out
 

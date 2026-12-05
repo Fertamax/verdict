@@ -132,6 +132,15 @@ class RugCheckData:
     # source publishes no market data for this token (e.g. PYUSD,
     # verified live 2026-12-05), distinct from a fetch failure.
     markets_count: int = 0
+    # Round-4 fields (risk-references-round4): holder/LP-provider
+    # counts and the largest single non-pool holder. RugCheck
+    # reports totalHolders=0 for tokens it has not indexed (PYUSD,
+    # verified live 2026-12-05), so 0 is kept raw here and the
+    # holder_count rule treats it as unpublished.
+    total_holders: int | None = None
+    total_lp_providers: int | None = None
+    top1_ex_pool_pct: float | None = None
+    jup_verified: bool | None = None
     rugged: bool | None = None  # this token, per RugCheck
     source: str = "rugcheck"
 
@@ -172,6 +181,10 @@ class RugCheckData:
             "creator_tokens_rugged": self.creator_tokens_rugged,
             "creator_rug_history": self.creator_rug_history,
             "creator_balance_pct": self.creator_balance_pct,
+            "total_holders": self.total_holders,
+            "total_lp_providers": self.total_lp_providers,
+            "top1_ex_pool_pct": self.top1_ex_pool_pct,
+            "jup_verified": self.jup_verified,
             "rugged": self.rugged,
         }
 
@@ -486,6 +499,23 @@ def parse_report(report: dict, now_ts: float | None = None) -> RugCheckData:
             if h.get("address") not in excl and h.get("owner") not in excl]
     raw10 = [h["pct"] for h in holders[:10] if h.get("pct") is not None]
     ex10 = [h["pct"] for h in kept[:10] if h.get("pct") is not None]
+    kept_pcts = [h["pct"] for h in kept if h.get("pct") is not None]
+    top1_ex = max(kept_pcts) if kept_pcts else None
+
+    def _count(value) -> int | None:
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int):
+            return value
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        return None
+
+    verification = report.get("verification") or {}
+    jup_verified = (verification.get("jup_verified")
+                    if isinstance(verification, dict) else None)
+    jup_verified = (bool(jup_verified)
+                    if isinstance(jup_verified, bool) else None)
 
     return RugCheckData(
         mint=mint,
@@ -529,6 +559,10 @@ def parse_report(report: dict, now_ts: float | None = None) -> RugCheckData:
                              else None),
         creator_balance_pct=creator_balance_pct,
         markets_count=len(report.get("markets") or []),
+        total_holders=_count(report.get("totalHolders")),
+        total_lp_providers=_count(report.get("totalLPProviders")),
+        top1_ex_pool_pct=top1_ex,
+        jup_verified=jup_verified,
         rugged=rugged,
     )
 

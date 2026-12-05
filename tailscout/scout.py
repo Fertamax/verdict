@@ -22,6 +22,7 @@ from .brief import write_brief
 from .coingecko_client import ApiError, TailScoutClient
 from .creator_client import CreatorClient
 from .dexscreener_client import DexScreenerClient
+from .holders_client import HoldersClient
 from .jupiter_client import JupiterClient
 from .launch_client import LaunchClient
 from .locker_client import LockerClient
@@ -121,6 +122,8 @@ def main(argv: list[str] | None = None) -> int:
     trades_client = None if args.no_trades else TradesClient()
     locker_client = None if args.no_lockers else LockerClient(
         min_interval=args.locker_delay)
+    holders_client = HoldersClient(min_interval=args.rpc_delay
+                                   if args.rpc_delay is not None else 1.0)
     fetch = client.new_pools if args.source == "new" else client.trending_pools
     try:
         pools = fetch(network=args.network)
@@ -165,17 +168,31 @@ def main(argv: list[str] | None = None) -> int:
                    if dexscreener_client is not None else None)
         jup_data = (jupiter_client.get(addr)
                     if jupiter_client is not None else None)
+        sell_quote = None
+        ticker_matches = None
+        if jupiter_client is not None:
+            decimals = info.get("decimals")
+            amount = (10 ** int(decimals)
+                      if isinstance(decimals, (int, float))
+                      and not isinstance(decimals, bool)
+                      and 0 <= int(decimals) <= 18 else 1_000_000)
+            sell_quote = jupiter_client.quote_sell(addr, amount)
+            if info.get("symbol"):
+                ticker_matches = jupiter_client.search_symbol(
+                    str(info["symbol"]))
         trades_data = (trades_client.get(attrs.get("address"))
                        if trades_client is not None else None)
         locker_data = (locker_client.get(rc_data.lockers)
                        if locker_client is not None and rc_data is not None
                        and rc_data.lockers else None)
+        holders_data = holders_client.get(addr, rugcheck=rc_data)
         verdict = evaluate(
             attrs, info, rugcheck=rc_data, mint=mint_data,
             curve_stage=(curve_data.stage if curve_data is not None else None),
             dex_id=dex_id, creator=creator_data, launch=launch_data,
             dexscreener=ds_data, jupiter=jup_data, trades=trades_data,
-            locker=locker_data)
+            locker=locker_data, sell_quote=sell_quote,
+            ticker_matches=ticker_matches)
         entry = verdict.to_dict()
         backend = "coingecko" if client.use_coingecko else "geckoterminal"
         entry.update({
@@ -232,6 +249,8 @@ def main(argv: list[str] | None = None) -> int:
                              if launch_data is not None else "unavailable"),
                 "wash_churn": (trades_data.source
                                if trades_data is not None else "unavailable"),
+                "holders": (holders_data.source
+                            if holders_data is not None else "unavailable"),
             },
         })
         if curve_data is not None:
@@ -270,6 +289,10 @@ def main(argv: list[str] | None = None) -> int:
             entry["lockers"] = locker_data.to_dict()
         elif locker_client is not None and locker_client.last_error:
             entry["lockers_error"] = locker_client.last_error
+        if holders_data is not None:
+            entry["holders"] = holders_data.to_dict()
+        elif holders_client.last_error:
+            entry["holders_error"] = holders_client.last_error
         if info_error:
             entry["info_error"] = info_error
         results.append(entry)

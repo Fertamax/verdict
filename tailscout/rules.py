@@ -122,6 +122,64 @@ Per-wallet wash churn was in this list until the 2026-12-05 spike
 found the keyless GeckoTerminal trades endpoint (see wash_churn
 above); it is a sampled signal, not a full-history wash audit.
 
+Round-4 rules (risk-references-round4-2026-12-05.md; coverage map
+against RugCheck risks, GoPlus Solana fields, Jupiter verification
+criteria, DexScreener signals, Token-2022 extension catalog):
+- token2022_extended_controls: confidential transfers (balances/
+  amounts can be hidden; holder analytics blind to confidential
+  balances), scaled-UI-amount with live multiplier authority
+  (displayed balance can be rescaled), interest-bearing with live
+  rate authority, mint close authority set. All WARN (issuer-
+  control/display risks; regulated issuers use them for compliance,
+  e.g. PYUSD/TSLAx verified live 2026-12-05); the hard honeypot
+  extensions stay in token2022_extensions.
+- single_holder: largest single non-pool holder (RugCheck
+  topHolders ex-pool max; RugCheck "Single holder ownership"
+  risk). PASS <=10% / WARN 10-25% / FAIL >25% (PROPOSAL bands;
+  RugCheck cut-offs unpublished, danger observed at 93.6%).
+- holder_count: total holders (GT holders.count, Jupiter
+  holderCount, RugCheck totalHolders). FAIL <25 / WARN <200 /
+  PASS >=200 (PROPOSAL; Jupiter's old verified criteria wanted
+  500+ holders, Rug Radar scores 100+ mid-range). RugCheck 0 =
+  unindexed, treated as unpublished.
+- liquidity_ratio: total on-chain liquidity (Jupiter aggregate,
+  evaluated-pool reserve as fallback) / (market cap or FDV).
+  PASS >=5% / WARN 1-5% / FAIL <1% (PROPOSAL; DexScreener guides
+  call 10-15% of mcap healthy for early memecoins, but multi-pool
+  majors sit lower - BONK measured 3.5% total on 2026-12-05 - so
+  the bands are set to catch paper-thin exits, not majors).
+- lp_providers: RugCheck totalLPProviders ("Low amount of LP
+  Providers" risk). FAIL ==1 / WARN 2-4 / PASS >=5 (PROPOSAL;
+  one provider = one wallet can pull the pool). 0 or no markets
+  = UNKNOWN (RugCheck reports 0 for unindexed/CLMM tokens, e.g.
+  TSLAx 2026-12-05, so 0 cannot be read as "none").
+- social_presence: any website/social link on GT token info
+  (websites, twitter/telegram/discord handles) or DexScreener pair
+  info. PASS when present, WARN when absent (PROPOSAL warn-only;
+  Jupiter requires socials for verification, but many honest new
+  tokens have none yet; presence is team-submitted, never an
+  endorsement).
+- sell_route: Jupiter swap quote for token -> SOL (keyless,
+  verified live 2026-12-05). PASS when a route returns an output
+  amount; WARN when NO_ROUTES_FOUND despite pool reserve >= $1k
+  and not on the bonding curve (a token nobody can route a sell
+  for is a honeypot-adjacent trap). A quote proves a route
+  exists, not that a real transfer would succeed (transfer hooks
+  are covered by token2022_extensions).
+- ticker_collision: Jupiter token search by symbol; WARN when a
+  DIFFERENT mint with the same symbol is Jupiter-verified
+  (impersonation risk; ticker uniqueness is a Jupiter
+  verification criterion). PASS when no verified namesake exists
+  or this mint is the verified one.
+Considered and rejected in round 4: Jupiter organicScore as a rule
+input (black-box score, calculation undisclosed; same reason the
+RugCheck score is not a rule), price-drop rules (volatility is
+not a safety property), fresh-wallet holder share (no free
+reliable source; per-holder wallet-age needs unbounded RPC
+signature scans), GoPlus as a data source (keyless probe worked
+2026-12-05 but fields duplicate RPC/RugCheck reads; kept as
+reference only).
+
 UNKNOWN-reduction round (2026-12-05, unknown-analysis-2026-12-05.md):
 labeled fallbacks added where a second free source publishes the
 field: Jupiter tokens audit (authority booleans, devBalancePercentage,
@@ -289,6 +347,46 @@ RULE_NOTES = {
         "seconds, sometimes coordinated by the creator. If those "
         "wallets still hold a large share, they can sell together "
         "and crash the price."),
+    "token2022_extended_controls": (
+        "Some tokens can hide balances, rescale the balance your "
+        "wallet displays, or let the issuer close the token "
+        "account. Regulated issuers use these for compliance, but "
+        "on an unknown token they mean what you see may not be "
+        "what you hold."),
+    "single_holder": (
+        "This is the share held by the single biggest wallet that "
+        "is not a trading pool. One wallet with a large share can "
+        "crash the price with a single sell, whatever the top-10 "
+        "total looks like."),
+    "holder_count": (
+        "This counts how many wallets hold the token. A token held "
+        "by only a handful of wallets has no real community behind "
+        "it, and a few people control the whole market."),
+    "liquidity_ratio": (
+        "This compares the money in the trading pool with the "
+        "token's total market value. If the pool holds only a tiny "
+        "fraction of the value, the printed price is paper: a "
+        "small sell can wipe it out."),
+    "lp_providers": (
+        "This counts how many wallets provide the money in the "
+        "trading pool. If only one or two wallets provide it, "
+        "those wallets can pull the pool and end trading whenever "
+        "they choose."),
+    "social_presence": (
+        "This checks whether the token lists any website or social "
+        "account. Links are submitted by the team and prove "
+        "nothing by themselves, but a token with no public "
+        "presence at all gives buyers no one to hold accountable."),
+    "sell_route": (
+        "This asks a major swap router for a real sell quote. If "
+        "no route exists even though the pool holds money, "
+        "buyers may be able to get in but not out. A quote proves "
+        "a route exists; it is not a test transfer."),
+    "ticker_collision": (
+        "Anyone can create a token with the same name and ticker "
+        "as a famous one. If a different, verified token already "
+        "uses this ticker, this one may be an impersonator riding "
+        "on the original's name."),
 }
 
 
@@ -370,7 +468,8 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
              rugcheck=None, mint=None, curve_stage: str | None = None,
              dex_id: str | None = None, creator=None,
              launch=None, dexscreener=None, jupiter=None,
-             trades=None, locker=None) -> Verdict:
+             trades=None, locker=None, sell_quote=None,
+             ticker_matches=None) -> Verdict:
     """Apply all rules.
 
     `pool` = pool attributes, `info` = token/info attributes,
@@ -409,7 +508,11 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     any_creator_cancelable / any_recipient_cancelable /
     any_recipient_changeable / all_verified_non_cancelable) or None
     when lock accounts were not read; on-chain cancel/recipient
-    permissions for lp_lock_permissions.
+    permissions for lp_lock_permissions,
+    `sell_quote` = dict with routable / out_amount / error_code
+    (Jupiter swap quote token -> SOL) or None when not fetched,
+    `ticker_matches` = list of dicts with id / symbol / is_verified
+    (Jupiter token search by symbol) or None when not fetched.
     """
     now = now or datetime.now(timezone.utc)
     token = info.get("address") or pool.get("address") or "?"
@@ -1236,6 +1339,277 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
             v.results.append(RuleResult(
                 "wash_churn", PASS,
                 f"{base} (<=35% PROPOSAL line)"))
+
+    # 22. Token-2022 extended issuer controls (round 4): display/
+    # privacy/close controls that are WARN-level, distinct from the
+    # hard honeypot extensions in rule 9. Verified live 2026-12-05
+    # on PYUSD (confidential + mint close authority) and TSLAx
+    # (scaled UI amount + confidential).
+    if mint is None or program is None:
+        v.results.append(RuleResult(
+            "token2022_extended_controls", UNKNOWN,
+            "mint account not fetched (Solana RPC unavailable or --no-rpc)"))
+    elif program == "spl-token":
+        v.results.append(RuleResult(
+            "token2022_extended_controls", PASS,
+            "classic SPL Token mint (no Token-2022 extensions; Solana RPC)"))
+    elif program != "token-2022":
+        v.results.append(RuleResult(
+            "token2022_extended_controls", UNKNOWN,
+            f"mint owned by unexpected program {program}"))
+    else:
+        controls: list[str] = []
+        if _mf(mint, "confidential_transfer"):
+            controls.append(
+                "confidential transfers enabled (balances/amounts can "
+                "be hidden; holder analytics cannot see confidential "
+                "balances)")
+        if _mf(mint, "scaled_ui_authority"):
+            controls.append(
+                f"scaled UI amount with live multiplier authority "
+                f"(multiplier {_mf(mint, 'scaled_ui_multiplier')}; "
+                "displayed balances can be rescaled)")
+        if _mf(mint, "interest_bearing") and _mf(mint, "interest_rate_authority"):
+            controls.append(
+                "interest-bearing with live rate authority (displayed "
+                "balance growth rate can be changed)")
+        if _mf(mint, "mint_close_authority"):
+            controls.append(
+                "mint close authority set (issuer can close the mint "
+                "account)")
+        if controls:
+            v.results.append(RuleResult(
+                "token2022_extended_controls", WARN,
+                "Token-2022 issuer control(s): " + "; ".join(controls)
+                + " (Solana RPC)"))
+        else:
+            v.results.append(RuleResult(
+                "token2022_extended_controls", PASS,
+                "no confidential/scaled/interest/close controls "
+                "(Solana RPC)"))
+
+    # 23. Single largest non-pool holder (round 4; RugCheck
+    # "Single holder ownership" risk). PROPOSAL bands.
+    top1 = _f(_rc(rugcheck, "top1_ex_pool_pct"))
+    if top1 is None:
+        v.results.append(RuleResult(
+            "single_holder", UNKNOWN,
+            "single-holder share unavailable (RugCheck topHolders "
+            "missing or all pool accounts)"))
+    elif top1 > 25:
+        v.results.append(RuleResult(
+            "single_holder", FAIL,
+            f"largest single non-pool holder {top1:.1f}% (>25% "
+            "PROPOSAL line; RugCheck topHolders ex-pool)"))
+    elif top1 > 10:
+        v.results.append(RuleResult(
+            "single_holder", WARN,
+            f"largest single non-pool holder {top1:.1f}% (10-25% "
+            "PROPOSAL band; RugCheck topHolders ex-pool)"))
+    else:
+        v.results.append(RuleResult(
+            "single_holder", PASS,
+            f"largest single non-pool holder {top1:.1f}% (<=10% "
+            "PROPOSAL line; RugCheck topHolders ex-pool)"))
+
+    # 24. Holder count (round 4). GT holders.count first, then
+    # Jupiter holderCount, then RugCheck totalHolders (>0 only;
+    # RugCheck reports 0 for unindexed tokens). PROPOSAL bands.
+    holders_n = None
+    holders_src = ""
+    gt_holders = (info.get("holders") or {}).get("count")
+    if isinstance(gt_holders, (int, float)) and not isinstance(gt_holders, bool):
+        holders_n, holders_src = int(gt_holders), "GeckoTerminal"
+    if holders_n is None:
+        jup_holders = _rc(jupiter, "holder_count")
+        if isinstance(jup_holders, (int, float)) and not isinstance(jup_holders, bool):
+            holders_n, holders_src = int(jup_holders), "Jupiter"
+    if holders_n is None:
+        rc_holders = _rc(rugcheck, "total_holders")
+        if isinstance(rc_holders, (int, float)) and not isinstance(rc_holders, bool) and rc_holders > 0:
+            holders_n, holders_src = int(rc_holders), "RugCheck"
+    if holders_n is None:
+        v.results.append(RuleResult(
+            "holder_count", UNKNOWN,
+            "holder count not published (GT, Jupiter and RugCheck "
+            "publish none)"))
+    elif holders_n < 25:
+        v.results.append(RuleResult(
+            "holder_count", FAIL,
+            f"{holders_n} holders (<25 PROPOSAL line; {holders_src})"))
+    elif holders_n < 200:
+        v.results.append(RuleResult(
+            "holder_count", WARN,
+            f"{holders_n} holders (<200 PROPOSAL line; {holders_src})"))
+    else:
+        v.results.append(RuleResult(
+            "holder_count", PASS,
+            f"{holders_n:,} holders (>=200; {holders_src})"))
+
+    # 25. Liquidity ratio (round 4): total on-chain liquidity vs
+    # market value. Jupiter's aggregate across pools is preferred
+    # (a major like BONK spreads liquidity over many pools; one
+    # pool alone reads 0.1% while the total reads 3.5%, verified
+    # live 2026-12-05); evaluated-pool reserve is the fallback.
+    mcap = _f(pool.get("market_cap_usd")) or _f(pool.get("fdv_usd"))
+    total_liq = _f(_rc(jupiter, "total_liquidity_usd"))
+    liq_used = total_liq if total_liq is not None else reserve
+    liq_src = ("Jupiter total liquidity" if total_liq is not None
+               else "evaluated pool reserve; GeckoTerminal")
+    if liq_used is None or mcap is None or mcap <= 0:
+        v.results.append(RuleResult(
+            "liquidity_ratio", UNKNOWN,
+            "market cap / FDV or liquidity missing, liquidity "
+            "ratio unverifiable"))
+    else:
+        ratio_pct = liq_used / mcap * 100.0
+        if ratio_pct < 1:
+            v.results.append(RuleResult(
+                "liquidity_ratio", FAIL,
+                f"liquidity is {ratio_pct:.1f}% of market value "
+                f"(<1% PROPOSAL line; {liq_src})"))
+        elif ratio_pct < 5:
+            v.results.append(RuleResult(
+                "liquidity_ratio", WARN,
+                f"liquidity is {ratio_pct:.1f}% of market value "
+                f"(1-5% PROPOSAL band; {liq_src})"))
+        else:
+            v.results.append(RuleResult(
+                "liquidity_ratio", PASS,
+                f"liquidity is {ratio_pct:.1f}% of market value "
+                f"(>=5%; {liq_src})"))
+
+    # 26. LP providers (round 4; RugCheck totalLPProviders,
+    # "Low amount of LP Providers" risk). PROPOSAL bands.
+    lp_providers = _rc(rugcheck, "total_lp_providers")
+    lp_providers = (int(lp_providers)
+                    if isinstance(lp_providers, (int, float))
+                    and not isinstance(lp_providers, bool) else None)
+    if rugcheck is None or lp_providers is None:
+        v.results.append(RuleResult(
+            "lp_providers", UNKNOWN,
+            "LP provider count unavailable (RugCheck field absent)"))
+    elif _rc(rugcheck, "markets_count") == 0 or lp_providers == 0:
+        v.results.append(RuleResult(
+            "lp_providers", UNKNOWN,
+            "RugCheck reports no LP providers for this token "
+            "(unindexed or CLMM pools; checked, source publishes "
+            "no usable count)"))
+    elif lp_providers == 1:
+        v.results.append(RuleResult(
+            "lp_providers", FAIL,
+            "1 LP provider (PROPOSAL line; one wallet can pull "
+            "the pool; RugCheck)"))
+    elif lp_providers < 5:
+        v.results.append(RuleResult(
+            "lp_providers", WARN,
+            f"{lp_providers} LP providers (2-4 PROPOSAL band; RugCheck)"))
+    else:
+        v.results.append(RuleResult(
+            "lp_providers", PASS,
+            f"{lp_providers} LP providers (>=5; RugCheck)"))
+
+    # 27. Social presence (round 4, warn-only PROPOSAL): any
+    # website/social link on GT token info or DexScreener pair info.
+    gt_links = []
+    for key in ("websites",):
+        val = info.get(key)
+        if isinstance(val, list):
+            gt_links += [str(x) for x in val if x]
+    for key in ("twitter_handle", "telegram_handle", "discord_url",
+                "farcaster_url", "zora_url"):
+        val = info.get(key)
+        if isinstance(val, str) and val.strip():
+            gt_links.append(val)
+    ds_links = ((_rc(dexscreener, "websites_count") or 0)
+                + (_rc(dexscreener, "socials_count") or 0))
+    info_fetched = bool(info)
+    if gt_links or ds_links:
+        srcs = []
+        if gt_links:
+            srcs.append(f"{len(gt_links)} link(s) on token info")
+        if ds_links:
+            srcs.append(f"{ds_links} link(s) on DexScreener profile")
+        v.results.append(RuleResult(
+            "social_presence", PASS,
+            "public links present (" + "; ".join(srcs)
+            + "; team-submitted, not an endorsement)"))
+    elif info_fetched or dexscreener is not None:
+        v.results.append(RuleResult(
+            "social_presence", WARN,
+            "no website or social links published (token info and "
+            "DexScreener profile checked; PROPOSAL warn-only)"))
+    else:
+        v.results.append(RuleResult(
+            "social_presence", UNKNOWN,
+            "token info unavailable, social presence unverifiable"))
+
+    # 28. Sell route (round 4): Jupiter swap quote token -> SOL.
+    # PASS = route exists; WARN = NO_ROUTES_FOUND despite real pool
+    # reserve and not on the bonding curve. A quote is not a
+    # simulated transfer.
+    if sell_quote is None:
+        v.results.append(RuleResult(
+            "sell_route", UNKNOWN,
+            "sell quote not fetched (Jupiter quote unavailable)"))
+    elif _rc(sell_quote, "routable") is True:
+        v.results.append(RuleResult(
+            "sell_route", PASS,
+            "Jupiter returns a sell route to SOL (quote only, not a "
+            "simulated transfer; Jupiter quote API)"))
+    elif curve_stage == "on_curve":
+        v.results.append(RuleResult(
+            "sell_route", UNKNOWN,
+            "not applicable: token still on bonding curve, Jupiter "
+            "does not route curve sells"))
+    elif reserve is not None and reserve >= 1000:
+        v.results.append(RuleResult(
+            "sell_route", WARN,
+            f"no Jupiter sell route found despite ${reserve:,.0f} "
+            "pool reserve (NO_ROUTES_FOUND; buyers may not be able "
+            "to exit via aggregators; Jupiter quote API)"))
+    else:
+        v.results.append(RuleResult(
+            "sell_route", UNKNOWN,
+            "no Jupiter sell route, but pool reserve below $1,000 "
+            "or unknown (thin pools are often unroutable; Jupiter "
+            "quote API)"))
+
+    # 29. Ticker collision (round 4): a different Jupiter-verified
+    # mint with the same symbol = impersonation risk.
+    symbol = info.get("symbol")
+    if ticker_matches is None or not symbol:
+        v.results.append(RuleResult(
+            "ticker_collision", UNKNOWN,
+            "ticker search not fetched (Jupiter token search "
+            "unavailable or symbol unknown)"))
+    else:
+        namesakes = [m for m in ticker_matches
+                     if isinstance(m, dict)
+                     and str(m.get("symbol") or "").lower() == str(symbol).lower()
+                     and m.get("id") and m.get("id") != token]
+        verified_namesakes = [m for m in namesakes
+                              if m.get("is_verified") is True]
+        self_verified = any(
+            isinstance(m, dict) and m.get("id") == token
+            and m.get("is_verified") is True for m in ticker_matches)
+        if verified_namesakes and not self_verified:
+            v.results.append(RuleResult(
+                "ticker_collision", WARN,
+                f"ticker {symbol} is already used by a Jupiter-"
+                f"verified token ({verified_namesakes[0].get('id')}); "
+                "this mint is not the verified one (impersonation "
+                "risk; Jupiter token search)"))
+        elif self_verified:
+            v.results.append(RuleResult(
+                "ticker_collision", PASS,
+                f"this mint is the Jupiter-verified {symbol} "
+                "(Jupiter token search)"))
+        else:
+            v.results.append(RuleResult(
+                "ticker_collision", PASS,
+                f"no Jupiter-verified token shares ticker {symbol} "
+                "(Jupiter token search)"))
 
     # Attach the plain-English note for each rule (RULE_NOTES).
     for r in v.results:

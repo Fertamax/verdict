@@ -14,6 +14,7 @@ def pool(**over):
         "address": "PoolAddr1111111111111111111111111111111111",
         "name": "TEST / SOL",
         "reserve_in_usd": "50000",
+        "fdv_usd": "200000",
         "volume_usd": {"h24": "5000"},
         "pool_created_at": (NOW - timedelta(hours=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "transactions": {"h24": {"buys": 120, "sells": 100}},
@@ -29,7 +30,9 @@ def info(**over):
         "mint_authority": None,
         "freeze_authority": None,
         "developer_holding_percentage": "1.5",
-        "holders": {"distribution_percentage": {"top_10": "9.2"}},
+        "holders": {"count": 5000,
+                    "distribution_percentage": {"top_10": "9.2"}},
+        "websites": ["https://example.com"],
     }
     base.update(over)
     return base
@@ -66,7 +69,14 @@ CLEAN_RC = {
     # Round-2 clean market data: evaluated pool present, both sides hold.
     "market_pubkeys": ["PoolAddr1111111111111111111111111111111111"],
     "single_sided_pools": [], "near_single_sided_pools": [],
+    # Round-4 clean holder/LP data.
+    "top1_ex_pool_pct": 4.0, "total_lp_providers": 12,
+    "markets_count": 3,
 }
+# Round-4 clean sell-route + ticker fixtures.
+CLEAN_QUOTE = {"routable": True, "out_amount": "306", "error_code": None}
+CLEAN_TICKER = [{"id": "TokenAddr111111111111111111111111111111111",
+                 "symbol": "TEST", "is_verified": True}]
 
 
 class TestRules(unittest.TestCase):
@@ -124,7 +134,9 @@ class TestRules(unittest.TestCase):
                       rugcheck=dict(CLEAN_RC), mint=dict(CLEAN_MINT),
                       creator=dict(CLEAN_CREATOR),
                       launch=dict(CLEAN_LAUNCH),
-                      trades=dict(CLEAN_TRADES))
+                      trades=dict(CLEAN_TRADES),
+                      sell_quote=dict(CLEAN_QUOTE),
+                      ticker_matches=list(CLEAN_TICKER))
         self.assertEqual(statuses(ok)["lp_locked"], PASS)
         self.assertEqual(ok.overall, PASS)
         bad = evaluate(pool(), info(lp_locked_percentage="20"), now=NOW)
@@ -144,7 +156,9 @@ class TestRules(unittest.TestCase):
                                 "burned_pct": 95.0},
                       mint=dict(CLEAN_MINT), creator=dict(CLEAN_CREATOR),
                       launch=dict(CLEAN_LAUNCH),
-                      trades=dict(CLEAN_TRADES))
+                      trades=dict(CLEAN_TRADES),
+                      sell_quote=dict(CLEAN_QUOTE),
+                      ticker_matches=list(CLEAN_TICKER))
         self.assertEqual(statuses(ok)["lp_locked"], PASS)
         self.assertEqual(ok.overall, PASS)
         mid = evaluate(pool(), info(), now=NOW, rugcheck={"lp_locked_pct": 34.11})

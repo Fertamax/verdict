@@ -370,3 +370,22 @@ design), Raydium-aggregate lock permissions (no lock account
 exists), PYUSD's unpublished RugCheck fields, and
 dev_already_sold when the payer is not the top buyer (free
 pumpdata payload has no per-wallet list).
+
+## Round-4 addendum (2026-12-05, risk-references-round4)
+
+Rules 22-29 added (token2022_extended_controls, single_holder,
+holder_count, liquidity_ratio, lp_providers, social_presence,
+sell_route, ticker_collision). UNKNOWN profile changes:
+- holder_count resolves the old "no holder figure" unknowns via
+  GT holders.count / Jupiter holderCount (RugCheck 0 = unindexed,
+  still treated as unpublished).
+- lp_providers is UNKNOWN whenever RugCheck reports 0 providers
+  (unindexed/CLMM tokens, e.g. TSLAx) - 0 is never read as "none".
+- sell_route is UNKNOWN on the bonding curve by design (Jupiter
+  does not route curve sells) and on quote-API failure.
+- ticker_collision / social_presence go UNKNOWN only when their
+  fetches fail; both were verified keyless live 2026-12-05.
+Live smoke (2026-12-05): BONK 2 unknown (unchanged, launch rules
+not applicable), PYUSD 9 unknown of 29 (single_holder and
+lp_providers join the RugCheck-unpublished set), fresh pump.fun
+token 3 unknown of 29.

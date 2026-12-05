@@ -23,6 +23,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 
+from .holders_client import truncate_address
 from .rules import RULE_NOTES
 
 def proof_hash(text: str) -> str:
@@ -85,6 +86,7 @@ _SOURCE_LABEL = {
     "pumpdata-deployer": "pumpdata.fun (deployer record)",
     "geckoterminal-trades": "GeckoTerminal (sampled trades)",
     "rugcheck-creator": "RugCheck (creator field)",
+    "solana-rpc": "Solana RPC (largest accounts)",
     "unavailable": "unavailable",
 }
 
@@ -196,6 +198,50 @@ def _caveats(entry: dict, now: datetime) -> list[str]:
     return out
 
 
+def _holders_lines(entry: dict, sources: dict) -> list[str]:
+    """Top-holders summary section (top 5 + concentration line)."""
+    lines = ["## Top holders", ""]
+    data = entry.get("holders") or {}
+    holders = data.get("holders") or []
+    src = _source_label(sources, "holders")
+    if not holders:
+        lines += [
+            "Holder list unavailable (no source returned holder data).",
+            "",
+        ]
+        return lines
+    lines += [
+        "Who holds this token. Big holders can move the price. "
+        "Addresses are truncated; the full addresses are public "
+        "on-chain data. Labels come from the source's own tags; "
+        "unlabeled holders are not identified.",
+        "",
+        "| Rank | Holder | Share | Label |",
+        "|---|---|---|---|",
+    ]
+    for h in holders[:5]:
+        who = truncate_address(h.get("owner") or h.get("address"))
+        label = h.get("label") or ""
+        if h.get("insider") is True:
+            label = (label + " · " if label else "") + "Insider (RugCheck)"
+        lines.append(
+            f"| {h.get('rank', '?')} | `{who}` | "
+            f"{_fmt_pct(h.get('pct'))} | {label} |")
+    top5 = _f(data.get("top5_pct"))
+    conc = ("unknown" if top5 is None else
+            f"Top 5 listed holders control {top5:.1f}% of supply "
+            "(includes pool/LP accounts where labeled)")
+    rc = entry.get("rugcheck") or {}
+    ex10 = _f(rc.get("top10_ex_pool_pct"))
+    if ex10 is not None:
+        conc += f"; top-10 ex-pool {ex10:.1f}%"
+    total = data.get("total_holders")
+    if isinstance(total, (int, float)) and total:
+        conc += f"; {int(total):,} holders in total"
+    lines += ["", f"{conc}. Source: {src}.", ""]
+    return lines
+
+
 def render_memo(entry: dict, now: datetime | None = None) -> str:
     """Markdown memo for one scout verdict entry."""
     now = now or datetime.now(timezone.utc)
@@ -293,6 +339,9 @@ def render_memo(entry: dict, now: datetime | None = None) -> str:
         f"| Launch bundle still held | {bundle_txt} | {_source_label(sources, 'launch_bundle')} |",
         f"| GT score | {entry.get('gt_score') if entry.get('gt_score') is not None else 'unknown'} | {_source_label(sources, 'token_info')} |",
         "",
+    ]
+    lines += _holders_lines(entry, sources)
+    lines += [
         "## Rule results",
         "",
         "| Rule | Status | Detail (figure + threshold) | What this means | Source |",

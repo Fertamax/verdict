@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verdict: Solana Token Due Diligence</title>
-<meta name="description" content="Verdict screens Solana tokens against 21 fixed, published risk rules and writes a due-diligence memo per token. Every figure carries its source.">
+<meta name="description" content="Verdict screens Solana tokens against 29 fixed, published risk rules and writes a due-diligence memo per token. Every figure carries its source.">
 <link rel="icon" href="/logo.webp">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -231,6 +231,15 @@
   .chart-box .chart-note { font-size: 12px; color: var(--muted); }
   #priceChart { width: 100%; height: 300px; margin-top: 8px; }
   .chart-empty { padding: 28px 6px; text-align: center; color: var(--muted); font-size: 14px; }
+  .holders-box { margin-top: 20px; background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .holders-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .holders-title { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--muted); }
+  .holders-note { font-size: 12px; color: var(--muted); }
+  .holders-help { font-size: 13.5px; color: var(--muted); margin-top: 6px; }
+  .holders-table { margin-top: 10px; }
+  .holders-table td.share { font-family: var(--mono); white-space: nowrap; }
+  .holders-table td.who { font-family: var(--mono); white-space: nowrap; }
+  .holders-conc { font-size: 13px; color: var(--muted); margin-top: 10px; }
   .figure { background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 12px; padding: 13px 15px; transition: border-color .25s var(--ease-out), transform .25s var(--ease-out); }
   .figure:hover { border-color: rgba(20,241,149,.35); transform: translateY(-2px); }
   .figure .k { font-size: var(--fs-label); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--muted); font-family: var(--mono); }
@@ -375,9 +384,9 @@
             <div class="hero-copy">
               <div class="kicker">Solana token due diligence</div>
               <h1>Every token gets a verdict.</h1>
-              <p class="lead">Paste a Solana token address. Verdict runs 21 fixed, published risk rules against live onchain data and shows every figure with its source. Missing data stays unknown. Nothing is invented.</p>
+              <p class="lead">Paste a Solana token address. Verdict runs 29 fixed, published risk rules against live onchain data and shows every figure with its source. Missing data stays unknown. Nothing is invented.</p>
               <div class="hero-stats" aria-label="Verdict at a glance">
-                <span><b>21</b> fixed rules</span>
+                <span><b>29</b> fixed rules</span>
                 <span><b>5</b> data sources</span>
                 <span><b>0</b> invented figures</span>
               </div>
@@ -410,7 +419,7 @@
         <section class="panel" id="trending">
           <div class="kicker">Live scout</div>
           <h2>Trending pools, screened.</h2>
-          <p class="lead">The five most active Solana pools right now, run through the same 21 rules. Tap any card to open its full memo.</p>
+          <p class="lead">The five most active Solana pools right now, run through the same 29 rules. Tap any card to open its full memo.</p>
           <div style="margin-top:20px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
             <button class="ghost" id="trendingBtn" type="button">Refresh trending</button>
             <span class="small muted" id="trendingStatus"></span>
@@ -422,7 +431,7 @@
       <div class="swiper-slide">
         <section class="panel" id="rules">
           <div class="kicker">Published rules</div>
-          <h2>21 rules. No hidden score.</h2>
+          <h2>29 rules. No hidden score.</h2>
           <p class="lead">Every rule below is fixed and public. One fail drops the token. Thresholds marked PROPOSAL are Verdict proposals, not sourced constants, and memos say so.</p>
           <table>
             <thead><tr><th>Rule</th><th>Pass</th><th>Warn</th><th>Fail</th><th>Source</th></tr></thead>
@@ -460,8 +469,8 @@
 
           <div class="chapter">
             <div class="ck">How Verdict decides</div>
-            <h2>21 fixed rules. Every figure sourced.</h2>
-            <p>Verdict fetches Solana pool and token data, reads the mint account and the pump.fun bonding-curve stage directly from Solana RPC, pulls the RugCheck report for LP lock and holder data, and traces the paying wallet behind each launch. Then it applies 21 fixed rules and writes a memo where every figure carries its source label.</p>
+            <h2>29 fixed rules. Every figure sourced.</h2>
+            <p>Verdict fetches Solana pool and token data, reads the mint account and the pump.fun bonding-curve stage directly from Solana RPC, pulls the RugCheck report for LP lock and holder data, and traces the paying wallet behind each launch. Then it applies 29 fixed rules and writes a memo where every figure carries its source label.</p>
             <div class="flow-box" aria-label="Data flow diagram">
               <svg viewBox="0 0 720 340" role="img">
                 <defs>
@@ -494,7 +503,7 @@
                 <rect class="flow-node" x="20" y="288" width="130" height="44"/>
                 <text class="flow-text" x="85" y="308">pumpdata.fun</text><text class="flow-sub" x="85" y="323">launch record</text>
                 <rect class="flow-node-core" x="310" y="138" width="110" height="64"/>
-                <text class="flow-text" x="365" y="166">21 fixed rules</text><text class="flow-sub" x="365" y="183">no hidden score</text>
+                <text class="flow-text" x="365" y="166">29 fixed rules</text><text class="flow-sub" x="365" y="183">no hidden score</text>
                 <rect class="flow-node" x="570" y="52" width="130" height="44"/>
                 <text class="flow-text" x="635" y="72">Verdict</text><text class="flow-sub" x="635" y="87">pass, warn, fail</text>
                 <rect class="flow-node" x="570" y="148" width="130" height="44"/>
@@ -862,6 +871,34 @@ function renderVerdict(data) {
     ? " <span class='badge'>cached " + Math.round((data.cache_age_seconds || 0) / 60) + " min ago</span>"
     : "";
 
+  const truncAddr = (a) => (typeof a === "string" && a.length > 9) ? a.slice(0, 4) + "…" + a.slice(-4) : (a || "unknown");
+  const holdersData = e.holders || null;
+  let holdersHtml = "";
+  if (holdersData && Array.isArray(holdersData.holders) && holdersData.holders.length) {
+    const hsrc = holdersData.source === "solana-rpc" ? "Solana RPC (largest accounts)" : "RugCheck";
+    const hrows = holdersData.holders.map((h) =>
+      "<tr><td>" + esc(h.rank) + "</td>" +
+      "<td class='who'>" + esc(truncAddr(h.owner || h.address)) + "</td>" +
+      "<td class='share'>" + esc(fmtPct(h.pct)) + "</td>" +
+      "<td>" + (h.label ? "<span class='badge'>" + esc(h.label) + "</span>" : "") +
+      (h.insider === true ? " <span class='badge'>Insider (RugCheck)</span>" : "") + "</td></tr>"
+    ).join("");
+    const concParts = [];
+    if (typeof holdersData.top5_pct === "number") concParts.push("Top 5 listed holders control " + holdersData.top5_pct.toFixed(1) + "% of supply (includes pool/LP accounts where labeled)");
+    if (typeof holdersData.top10_pct === "number") concParts.push("top 10: " + holdersData.top10_pct.toFixed(1) + "%");
+    if (holdersData.total_holders) concParts.push(Number(holdersData.total_holders).toLocaleString("en-US") + " holders in total");
+    holdersHtml =
+      "<div class='holders-box'><div class='holders-head'><span class='holders-title'>Top holders</span>" +
+      "<span class='holders-note'>Source: " + esc(hsrc) + "</span></div>" +
+      "<p class='holders-help'>Who holds this token. Big holders can move the price. Addresses are shortened; labels come from the source's own tags.</p>" +
+      "<table class='holders-table'><thead><tr><th>#</th><th>Holder</th><th>Share</th><th>Label</th></tr></thead><tbody>" + hrows + "</tbody></table>" +
+      (concParts.length ? "<p class='holders-conc'>" + esc(concParts.join("; ")) + ".</p>" : "") +
+      "</div>";
+  } else if (holdersData) {
+    holdersHtml = "<div class='holders-box'><div class='holders-head'><span class='holders-title'>Top holders</span></div>" +
+      "<p class='holders-help'>" + esc(holdersData.note || "Holder list unavailable.") + "</p></div>";
+  }
+
   $("checkResult").innerHTML =
     "<div class='verdict-card'>" +
       "<div class='verdict-head'>" +
@@ -878,6 +915,7 @@ function renderVerdict(data) {
       "<div class='chart-box'><div class='chart-head'><span class='chart-title'>Price, hourly</span>" +
       "<span class='chart-note' id='chartNote'>Loading chart...</span></div>" +
       "<div id='priceChart'></div></div>" +
+      holdersHtml +
       "<table class='rules-table'><thead><tr><th>Rule</th><th>Status</th><th>Detail</th><th>Source</th></tr></thead><tbody>" + rulesRows + "</tbody></table>" +
       (data.proof_hash ? "<div class='proof-row'><span class='pk'>Proof hash</span>" +
         "<span class='ph'>" + esc(data.proof_hash) + "</span>" +
@@ -952,7 +990,7 @@ async function runCheck(mint) {
   const btn = $("checkBtn"), status = $("checkStatus");
   btn.disabled = true;
   status.className = "status-line";
-  status.textContent = "Running 21 rules against live data. This can take up to a minute.";
+  status.textContent = "Running 29 rules against live data. This can take up to a minute.";
   const wakeTimer = setTimeout(() => {
     status.textContent = "Server is waking up, first check can take a minute.";
   }, 5000);

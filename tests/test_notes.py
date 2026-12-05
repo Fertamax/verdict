@@ -18,6 +18,9 @@ EXPECTED_RULES = {
     "lp_lock_permissions", "pool_provenance",
     "token2022_latent_authority", "creator_history",
     "dev_already_sold", "bundle_still_held", "wash_churn",
+    "token2022_extended_controls", "single_holder", "holder_count",
+    "liquidity_ratio", "lp_providers", "social_presence",
+    "sell_route", "ticker_collision",
 }
 
 
@@ -48,9 +51,9 @@ def info(**over):
 
 
 class TestRuleNotes(unittest.TestCase):
-    def test_all_twentyone_rules_have_notes(self):
+    def test_all_twentynine_rules_have_notes(self):
         self.assertEqual(set(RULE_NOTES), EXPECTED_RULES)
-        self.assertEqual(len(RULE_NOTES), 21)
+        self.assertEqual(len(RULE_NOTES), 29)
 
     def test_notes_are_plain_and_clean(self):
         for rule, note in RULE_NOTES.items():
@@ -61,7 +64,7 @@ class TestRuleNotes(unittest.TestCase):
 
     def test_evaluate_fills_notes_on_every_result(self):
         v = evaluate(pool(), info(), now=NOW)
-        self.assertEqual(len(v.results), 21)
+        self.assertEqual(len(v.results), 29)
         for r in v.results:
             self.assertEqual(r.note, RULE_NOTES[r.rule], r.rule)
 

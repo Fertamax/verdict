@@ -53,6 +53,10 @@ class DexScreenerPool:
     base_usd: float | None = None
     quote_usd: float | None = None
     total_usd: float | None = None
+    # Round-4: pair `info` websites/socials (Enhanced Token Info is
+    # team-submitted; presence only, never treated as endorsement).
+    websites_count: int | None = None
+    socials_count: int | None = None
     source: str = "dexscreener"
 
     def to_dict(self) -> dict:
@@ -63,6 +67,8 @@ class DexScreenerPool:
             "base_usd": self.base_usd,
             "quote_usd": self.quote_usd,
             "total_usd": self.total_usd,
+            "websites_count": self.websites_count,
+            "socials_count": self.socials_count,
         }
 
 
@@ -91,13 +97,20 @@ def parse_pair(mint: str, payload: dict,
         quote_usd = (total_usd - base_usd
                      if total_usd is not None and base_usd is not None
                      else None)
+        info = pair.get("info") or {}
+        websites = info.get("websites") if isinstance(info, dict) else None
+        socials = info.get("socials") if isinstance(info, dict) else None
         return DexScreenerPool(
             mint=mint,
             pair_address=pool_address,
             dex_id=pair.get("dexId"),
             base_usd=base_usd,
             quote_usd=quote_usd,
-            total_usd=total_usd)
+            total_usd=total_usd,
+            websites_count=(len(websites) if isinstance(websites, list)
+                            else None),
+            socials_count=(len(socials) if isinstance(socials, list)
+                           else None))
     return None
 
 
