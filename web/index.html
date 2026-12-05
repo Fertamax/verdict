@@ -432,12 +432,12 @@
         <section class="panel" id="rules">
           <div class="kicker">Published rules</div>
           <h2>29 rules. No hidden score.</h2>
-          <p class="lead">Every rule below is fixed and public. One fail drops the token. Thresholds marked PROPOSAL are Verdict proposals, not sourced constants, and memos say so.</p>
+          <p class="lead">Every rule below is fixed and public. A critical (trap-class) fail drops the token. Softer fails count against a small published budget (at most 2 soft fails, 4 warnings, 3 unchecked rules) before a token can pass. Thresholds marked PROPOSAL are Verdict proposals, not sourced constants, and memos say so.</p>
           <table>
             <thead><tr><th>Rule</th><th>Pass</th><th>Warn</th><th>Fail</th><th>Source</th></tr></thead>
             <tbody id="rulesBody"></tbody>
           </table>
-          <p class="small muted" style="margin-top:16px;">Still uncovered, stated plainly: per-wallet wash churn (needs a trade stream), lock cancel or recipient-change permissions (needs locker-program account reads; RugCheck does not expose them), and bundle or dev-exit data for launches whose history is too long to rebuild from the creation transaction (the launch window is rebuilt on-chain for launchpads other than pump.fun when the history fits the scan cap; grouping is a first-10-seconds window, not exact slot). A pass means no trap-class flags were found. It is not a safety guarantee and not financial advice.</p>
+          <p class="small muted" style="margin-top:16px;">Still uncovered, stated plainly: sybil wash trading across coordinated wallets (the sampled churn rule only sees same-wallet round trips), lock cancel or recipient-change permissions beyond the Jupiter Lock and Streamflow accounts Verdict reads, and bundle or dev-exit data for launches whose history is too long to rebuild from the creation transaction (the launch window is rebuilt on-chain for launchpads other than pump.fun when the history fits the scan cap; grouping is a first-10-seconds window, not exact slot). A pass means no trap-class flags were found. It is not a safety guarantee and not financial advice.</p>
         </section>
       </div>
 
@@ -1128,16 +1128,25 @@ const RULES = [
   ["lp_locked", "≥90%", "50-90%", "<50%", "RugCheck"],
   ["token2022_extensions", "classic SPL, or Token-2022 clean", "transfer fee >0 bps", "permanent delegate / hook / pausable / non-transferable / default-frozen / fee >10% (PROPOSAL)", "Solana RPC (mint account)"],
   ["lp_lock_quality", "burned, or unlock >90d (PROPOSAL)", "unlock ≤90d, expired locks, mechanism unverified", "locked <50%, or >25% of locked USD expiring ≤7d (PROPOSAL)", "RugCheck (lockers)"],
-  ["insider_network", "≤10% (PROPOSAL)", "10-30% (PROPOSAL)", ">30% (PROPOSAL)", "RugCheck (insider networks)"],
+  ["insider_network", "≤10% (PROPOSAL)", "10-30%, or >100% overlap accounting (PROPOSAL)", ">30% and ≤100% (PROPOSAL)", "RugCheck (insider networks)"],
   ["mutable_metadata", "immutable", "mutable", "none", "RugCheck (token metadata)"],
   ["wash_proxy", "≤50x", "50-200x", ">200x", "GeckoTerminal"],
   ["single_sided_pool", "both sides hold reserves", "none", "one side 0, or <0.1% (PROPOSAL)", "RugCheck (markets)"],
   ["lp_lock_permissions", "burned (no permissions apply)", "cliff >50% of locker USD on one date (PROPOSAL)", "none (permissions not exposed, stays unknown)", "RugCheck (lockers)"],
   ["pool_provenance", "graduated, or LP burned", "no graduation + LP locked <90%", "none", "Solana RPC (pump.fun BondingCurve)"],
   ["token2022_latent_authority", "classic SPL, or no live set-authority on benign extensions", "hook null programId / fee 0 bps with live authority", "none", "Solana RPC (mint account)"],
-  ["creator_history", "payer 0-5 prior launches", "payer 6-19 prior", "payer 20+ prior, or prior confirmed rug", "pumpdata.fun / Solana RPC"],
-  ["dev_already_sold", "dev holds most of launch buy", ">=50% of launch buy sold or moved", ">=90% of launch buy sold or moved", "pumpdata.fun + Solana RPC (launch window rebuilt on-chain for other launchpads)"],
-  ["bundle_still_held", "launch buyers hold <10%", "launch buyers hold 10-25%", "launch buyers hold >=25%", "pumpdata.fun / Solana RPC launch window"]
+  ["creator_history", "payer 0-5 prior launches", "payer 6-19 prior; Jupiter devMints fallback caps at warn (PROPOSAL)", "payer 20+ prior on the launch-record path, or prior confirmed rug", "pumpdata.fun (launch record) / Solana RPC (payer from creation tx)"],
+  ["dev_already_sold", "dev holds most of launch buy", ">=50% of launch buy sold or moved; near-full exit of a <10% initial share caps at warn (PROPOSAL)", ">=90% gone of an initial share >=10% (PROPOSAL size gate)", "pumpdata.fun (launch record) + Solana RPC (payer balance); other launchpads: Solana RPC launch-window reconstruction"],
+  ["bundle_still_held", "launch buyers hold <10%", "launch buyers hold >=10%; dispersed bundles (>=10 buyers) warn at any share (PROPOSAL)", ">=25% held AND concentrated (<=5 buyers or dev exited) (PROPOSAL)", "pumpdata.fun (launch record); other launchpads: Solana RPC launch-window reconstruction"],
+  ["wash_churn (sampled)", "rapid round trips ≤35% (PROPOSAL)", "35-65% (PROPOSAL)", ">65% (PROPOSAL)", "GeckoTerminal (sampled trades)"],
+  ["token2022_extended_controls", "classic SPL, or no extended controls", "confidential transfers / scaled-UI or interest-bearing with live authority / mint close authority", "none", "Solana RPC (mint account)"],
+  ["single_holder", "≤10% (PROPOSAL)", "10-25% (PROPOSAL)", ">25% (PROPOSAL)", "RugCheck (topHolders ex-pool)"],
+  ["holder_count", "≥200 (PROPOSAL)", "25-199; <25 on a pool under 24h old (PROPOSAL age gate)", "<25 on a pool at least 24h old (PROPOSAL)", "GeckoTerminal / Jupiter / RugCheck"],
+  ["liquidity_ratio", "≥5% of market value (PROPOSAL)", "1-5% (PROPOSAL)", "<1% (PROPOSAL)", "Jupiter (total liquidity) / GeckoTerminal"],
+  ["lp_providers", "≥5 (PROPOSAL)", "2-4 (PROPOSAL)", "1 (PROPOSAL)", "RugCheck (totalLPProviders)"],
+  ["social_presence", "website/social link present", "no links published (PROPOSAL, warn-only)", "none", "GeckoTerminal (token info) / DexScreener"],
+  ["sell_route", "Jupiter sell route exists (quote)", "none", "no route despite ≥$1k reserve, not on curve", "Jupiter (swap quote)"],
+  ["ticker_collision", "no verified namesake, or this mint is the verified one", "different verified mint shares the ticker", "none", "Jupiter (token search)"]
 ];
 $("rulesBody").innerHTML = RULES.map((r) =>
   "<tr><td class='mono'>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td><td>" + esc(r[2]) + "</td><td>" + esc(r[3]) + "</td><td class='src'>" + esc(r[4]) + "</td></tr>"
