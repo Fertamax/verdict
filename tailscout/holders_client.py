@@ -37,6 +37,40 @@ _TYPE_LABELS = {
     "CREATOR": "Creator",
 }
 
+# Nansen-style holder cohorts (calibration-references-2026-12-05.md
+# section 1.2/6): concentration is read per cohort so pool, locker,
+# burn and exchange-custody balances never pollute the "who can
+# dump" number. Cohort comes only from RugCheck knownAccounts
+# types (or a market-account match); anything else is "unlabeled"
+# or, on the RPC path where no tags exist, None (unknown).
+_TYPE_COHORTS = {
+    "AMM": "pool_lp",
+    "LOCKER": "locker",
+    "BURN": "burn",
+    "EXCHANGE": "exchange",
+    "CEX": "exchange",
+    "CREATOR": "creator",
+}
+_INFRA_COHORTS = {"pool_lp", "locker", "burn", "exchange"}
+
+
+def _cohort_for(address: str | None, owner: str | None,
+                known: dict, market_accounts: set[str]) -> str:
+    """Cohort from RugCheck tags or a market match; never guessed."""
+    for key in (address, owner):
+        if not key:
+            continue
+        meta = known.get(key)
+        if isinstance(meta, dict):
+            cohort = _TYPE_COHORTS.get(str(meta.get("type", "")).upper())
+            if cohort:
+                return cohort
+            if isinstance(meta.get("name"), str) and meta["name"].strip():
+                return "other_labeled"
+    if (address in market_accounts) or (owner in market_accounts):
+        return "pool_lp"
+    return "unlabeled"
+
 
 def _f(value) -> float | None:
     try:
@@ -66,6 +100,30 @@ class HoldersData:
         pcts = [h["pct"] for h in self.holders[:n] if h.get("pct") is not None]
         return sum(pcts) if pcts else None
 
+    def _cohorts(self, n: int = 10) -> dict | None:
+        """Top-n share split by cohort, or None when no cohort data
+        (RPC path carries no tags, so cohorts stay unknown there)."""
+        out: dict[str, float] = {}
+        seen = False
+        for h in self.holders[:n]:
+            cohort = h.get("cohort")
+            pct = h.get("pct")
+            if cohort is None or pct is None:
+                continue
+            seen = True
+            out[cohort] = out.get(cohort, 0.0) + pct
+        return out if seen else None
+
+    def _ex_infra(self, n: int = 10) -> float | None:
+        """Top-n share held outside labeled infrastructure cohorts
+        (pool/LP, locker, burn, exchange): the concentration that
+        can actually move. None when cohort data is unavailable."""
+        cohorts = self._cohorts(n)
+        if cohorts is None:
+            return None
+        return sum(v for k, v in cohorts.items()
+                   if k not in _INFRA_COHORTS)
+
     def to_dict(self) -> dict:
         return {
             "source": self.source,
@@ -73,6 +131,8 @@ class HoldersData:
             "total_holders": self.total_holders,
             "top5_pct": self._share(5),
             "top10_pct": self._share(10),
+            "top10_cohorts": self._cohorts(10),
+            "top10_ex_infra_pct": self._ex_infra(10),
             "note": self.note,
         }
 
@@ -115,6 +175,7 @@ def from_rugcheck(rc: RugCheckData, limit: int = HOLDERS_LIMIT) -> HoldersData:
             "owner": owner,
             "pct": _f(h.get("pct")),
             "label": _label_for(address, owner, known, market_accounts),
+            "cohort": _cohort_for(address, owner, known, market_accounts),
             "insider": bool(h.get("insider")),
         })
     return HoldersData(
@@ -152,6 +213,7 @@ def from_rpc(mint: str, largest: list[dict], owners: dict[str, str | None],
             "owner": owners.get(address) if address else None,
             "pct": pct,
             "label": None,    # no tag source on the RPC path
+            "cohort": None,   # unknown, not "unlabeled" (no tags read)
             "insider": None,  # unknown, not False
         })
     return HoldersData(

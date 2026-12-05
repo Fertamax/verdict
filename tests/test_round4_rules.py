@@ -224,11 +224,13 @@ class TestSellRoute(unittest.TestCase):
         r = by_rule(evaluate(pool(), info(), now=NOW, sell_quote=q))
         self.assertEqual(r["sell_route"].status, "pass")
 
-    def test_no_route_warn_with_reserve(self):
+    def test_no_route_fails_with_reserve(self):
+        # Option A2: no sell route despite real reserve is a
+        # trap-class (critical) fail, not a warning.
         q = {"routable": False, "out_amount": None,
              "error_code": "NO_ROUTES_FOUND"}
         r = by_rule(evaluate(pool(), info(), now=NOW, sell_quote=q))
-        self.assertEqual(r["sell_route"].status, "warn")
+        self.assertEqual(r["sell_route"].status, "fail")
 
     def test_no_route_on_curve_unknown(self):
         q = {"routable": False, "out_amount": None,

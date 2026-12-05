@@ -437,7 +437,7 @@
             <thead><tr><th>Rule</th><th>Pass</th><th>Warn</th><th>Fail</th><th>Source</th></tr></thead>
             <tbody id="rulesBody"></tbody>
           </table>
-          <p class="small muted" style="margin-top:16px;">Still uncovered, stated plainly: per-wallet wash churn (needs a trade stream), lock cancel or recipient-change permissions (needs locker-program account reads; RugCheck does not expose them), and bundle or dev-exit data for non-pump.fun launches (no free launch record; pumpdata groups launch buys by a first-10-seconds window, not exact slot). A pass filters common traps only. It is not a safety guarantee and not financial advice.</p>
+          <p class="small muted" style="margin-top:16px;">Still uncovered, stated plainly: per-wallet wash churn (needs a trade stream), lock cancel or recipient-change permissions (needs locker-program account reads; RugCheck does not expose them), and bundle or dev-exit data for non-pump.fun launches (no free launch record; pumpdata groups launch buys by a first-10-seconds window, not exact slot). A pass means no trap-class flags were found. It is not a safety guarantee and not financial advice.</p>
         </section>
       </div>
 
@@ -471,6 +471,7 @@
             <div class="ck">How Verdict decides</div>
             <h2>29 fixed rules. Every figure sourced.</h2>
             <p>Verdict fetches Solana pool and token data, reads the mint account and the pump.fun bonding-curve stage directly from Solana RPC, pulls the RugCheck report for LP lock and holder data, and traces the paying wallet behind each launch. Then it applies 29 fixed rules and writes a memo where every figure carries its source label.</p>
+            <p>The verdict fails only when a trap-class check fails: an active mint or freeze authority, a dangerous Token-2022 extension, a single-sided pool, no sell route, liquidity under the floor, one wallet over 25% of supply, fewer than 25 holders on an established pool, or a creator who bought big at launch and left. Softer findings count against a published budget (at most 2 soft fails, 4 warnings, 3 unchecked rules) before a token can pass. A pass means no trap-class flags were found. It never means safe, and every one of the 29 results stays on screen either way.</p>
             <div class="flow-box" aria-label="Data flow diagram">
               <svg viewBox="0 0 720 340" role="img">
                 <defs>
@@ -534,7 +535,7 @@
           </div>
 
           <p style="margin-top:20px;">Data provided by CoinGecko / GeckoTerminal; LP-lock and holder data by RugCheck; bonding-curve stage and mint extensions by Solana RPC; creator history by pumpdata.fun / Solana RPC.</p>
-          <p class="muted" style="margin-top:8px;">Not financial advice. A pass filters common traps only; it is not a safety guarantee.</p>
+          <p class="muted" style="margin-top:8px;">Not financial advice. A pass means no trap-class flags were found; it is not a safety guarantee.</p>
         </section>
       </div>
 
@@ -782,9 +783,9 @@ function poolAgeH(entry) {
 const HUMAN_LABEL = { pass: "Looks fine", warn: "Be careful", fail: "High risk", unknown: "Unknown" };
 function plainSummary(verdict, c) {
   const total = c.total ?? 0, fail = c.fail ?? 0, warn = c.warn ?? 0, unk = c.unknown ?? 0;
-  if (verdict === "fail") return fail + " of " + total + " checks failed. The failures are listed below, with the figure and the source for each one.";
-  if (verdict === "warn") return "No check failed, but " + warn + " raised a warning" + (unk ? " and " + unk + " could not be checked" : "") + ". Read the warnings below before trusting this token.";
-  if (verdict === "pass") return "All " + total + " checks passed" + (unk ? ", except " + unk + " that could not be checked" : "") + ". That filters common traps only. It is not a safety guarantee.";
+  if (verdict === "fail") return fail + " of " + total + " checks failed, including at least one trap-class check. The failures are listed below, with the figure and the source for each one.";
+  if (verdict === "warn") return "No trap-class check failed, but " + (fail ? fail + " softer check" + (fail === 1 ? "" : "s") + " failed and " : "") + warn + " raised a warning" + (unk ? " and " + unk + " could not be checked" : "") + ". Read the findings below before trusting this token.";
+  if (verdict === "pass") return "No trap-class flags found in " + total + " checks" + (fail || warn || unk ? " (" + fail + " soft fail" + (fail === 1 ? "" : "s") + ", " + warn + " warning" + (warn === 1 ? "" : "s") + ", " + unk + " not checked, all within the published budget)" : "") + ". That is not a safety guarantee. Every check is listed below.";
   return "Not enough data for a clear verdict. " + unk + " of " + total + " checks could not be run.";
 }
 /* Count-up for numeric figures (skips text values; final text always restored) */
@@ -887,12 +888,25 @@ function renderVerdict(data) {
     if (typeof holdersData.top5_pct === "number") concParts.push("Top 5 listed holders control " + holdersData.top5_pct.toFixed(1) + "% of supply (includes pool/LP accounts where labeled)");
     if (typeof holdersData.top10_pct === "number") concParts.push("top 10: " + holdersData.top10_pct.toFixed(1) + "%");
     if (holdersData.total_holders) concParts.push(Number(holdersData.total_holders).toLocaleString("en-US") + " holders in total");
+    const cohortNames = { pool_lp: "pool/LP", locker: "locker", burn: "burn", exchange: "exchange-tagged", creator: "creator", other_labeled: "other labeled", unlabeled: "unlabeled" };
+    let cohortLine = "";
+    if (holdersData.top10_cohorts && typeof holdersData.top10_cohorts === "object") {
+      const parts = Object.entries(holdersData.top10_cohorts)
+        .sort((a, b) => b[1] - a[1])
+        .map(([k, v]) => (cohortNames[k] || k) + " " + Number(v).toFixed(1) + "%");
+      if (parts.length) {
+        cohortLine = "Top-10 split by labeled cohort: " + parts.join(", ") + ".";
+        if (typeof holdersData.top10_ex_infra_pct === "number") cohortLine += " Outside labeled infrastructure (pool/locker/burn/exchange): " + holdersData.top10_ex_infra_pct.toFixed(1) + "%.";
+        cohortLine += " Labels come from RugCheck tags only; unlabeled holders are not identified.";
+      }
+    }
     holdersHtml =
       "<div class='holders-box'><div class='holders-head'><span class='holders-title'>Top holders</span>" +
       "<span class='holders-note'>Source: " + esc(hsrc) + "</span></div>" +
       "<p class='holders-help'>Who holds this token. Big holders can move the price. Addresses are shortened; labels come from the source's own tags.</p>" +
       "<table class='holders-table'><thead><tr><th>#</th><th>Holder</th><th>Share</th><th>Label</th></tr></thead><tbody>" + hrows + "</tbody></table>" +
       (concParts.length ? "<p class='holders-conc'>" + esc(concParts.join("; ")) + ".</p>" : "") +
+      (cohortLine ? "<p class='holders-conc'>" + esc(cohortLine) + "</p>" : "") +
       "</div>";
   } else if (holdersData) {
     holdersHtml = "<div class='holders-box'><div class='holders-head'><span class='holders-title'>Top holders</span></div>" +

@@ -15,7 +15,7 @@ Honest caveats baked in:
   unavailable, the old LP>=99.9% + age<48h heuristic is used and
   labeled as heuristic only.
 - Any rule with status "unknown" is listed as an open gap.
-- A pass filters common traps only; it is not a safety guarantee.
+- A pass means no trap-class flags found; it is not a safety guarantee.
 """
 
 from __future__ import annotations
@@ -193,7 +193,9 @@ def _caveats(entry: dict, now: datetime) -> list[str]:
     if entry.get("info_error"):
         out.append(f"Token info fetch failed: {entry['info_error']}.")
     out.append(
-        "A pass filters common traps only. It is not a safety "
+        "A pass means no trap-class flags were found within the "
+        "published budget (at most 2 soft fails, 4 warnings, 3 "
+        "counted unknowns; PROPOSAL). It is not a safety "
         "guarantee and not financial advice.")
     return out
 
@@ -239,6 +241,25 @@ def _holders_lines(entry: dict, sources: dict) -> list[str]:
     if isinstance(total, (int, float)) and total:
         conc += f"; {int(total):,} holders in total"
     lines += ["", f"{conc}. Source: {src}.", ""]
+    cohorts = data.get("top10_cohorts")
+    if isinstance(cohorts, dict) and cohorts:
+        names = {"pool_lp": "pool/LP", "locker": "locker",
+                 "burn": "burn", "exchange": "exchange-tagged",
+                 "creator": "creator", "other_labeled": "other labeled",
+                 "unlabeled": "unlabeled"}
+        parts = [f"{names.get(k, k)} {v:.1f}%"
+                 for k, v in sorted(cohorts.items(),
+                                    key=lambda kv: -kv[1])]
+        ex = _f(data.get("top10_ex_infra_pct"))
+        ex_txt = (f" Top-10 share outside labeled infrastructure "
+                  f"(pool/locker/burn/exchange): {ex:.1f}%."
+                  if ex is not None else "")
+        lines += [
+            "Top-10 split by labeled cohort (labels from RugCheck "
+            "knownAccounts only; unlabeled holders are not "
+            "identified): " + ", ".join(parts) + "." + ex_txt,
+            "",
+        ]
     return lines
 
 
@@ -312,7 +333,9 @@ def render_memo(entry: dict, now: datetime | None = None) -> str:
         f"- **Token (mint):** `{entry.get('token') or 'unknown'}`",
         f"- **Pool:** {entry.get('pool_name') or 'unknown'} "
         f"(`{entry.get('pool_address') or 'unknown'}`)",
-        f"- **Verdict:** {str(entry.get('verdict') or 'unknown').upper()}",
+        f"- **Verdict:** {str(entry.get('verdict') or 'unknown').upper()}"
+        + (" (no trap-class flags found; not a safety guarantee)"
+           if str(entry.get('verdict') or '').lower() == 'pass' else ""),
         f"- **Generated:** {now.strftime('%Y-%m-%d %H:%M UTC')}",
         "",
         "## Key figures",

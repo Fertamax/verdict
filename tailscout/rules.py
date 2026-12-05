@@ -231,6 +231,31 @@ Launch bundle + dev exit (round 3, risk-references-round3):
   SolBundler's >15% coordinated-launch line), PASS <10%.
   UNKNOWN for non-pump.fun tokens and while pumpdata reports the
   launch still settling.
+
+Option A2 verdict aggregation (2026-12-05; backtest-2026-12-05.md,
+verdict-calibration-2026-12-05.md, calibration-references-2026-12-05.md;
+PROPOSAL until re-validated on fresh tokens): the old aggregation
+(any FAIL = FAIL; PASS = 29/29 with zero unknowns) failed 70 of 70
+sampled tokens and did not separate 10 known rugs from 12 survivors.
+Now FAIL requires a trap-class (critical) rule to fail: mint/freeze
+authority, dangerous Token-2022 extensions, single-sided pool, no
+sell route, liquidity below floor, single_holder >25%, holder_count
+<25 (age-gated), dev_already_sold (size-gated). PASS allows a budget
+of <=2 soft fails, <=4 warns, <=3 counted unknowns; unknowns whose
+reason says "not applicable" never count (RateKite-style). The LP
+pair (lp_locked + lp_lock_quality) counts once. Demotions:
+insider_network >100% is overlap accounting and warns; the
+creator_history Jupiter devMints fallback caps at WARN; bundle
+FAIL needs >=25% held AND concentrated (<=5 buyers or dev exited),
+dispersed bundles warn (floor-keeping holder bases exist). PASS
+copy reads "no trap-class flags found", never "safe". Patterns
+adopted from calibration references: critical-vs-soft split
+(RugCheck/GoPlus precedent), age conditioning (Jupiter holistic
+model), cohort-split holder concentration (Nansen Token God Mode,
+in holders_client), unknown-adds-nothing beyond budget (RateKite).
+Fresh-wallet holder share (Bubblemaps) is NOT implemented: no
+wallet-age field exists in the data already fetched, and it is
+not fabricated.
 """
 
 from __future__ import annotations
@@ -279,7 +304,10 @@ RULE_NOTES = {
         "LP tokens are the receipts for the money in the pool. If "
         "they are locked or burned, the creator cannot pull the pool "
         "money out; if they are not, the creator can drain the pool "
-        "at any time."),
+        "at any time. Older, established tokens often keep "
+        "liquidity unlocked in newer pool types, so on an old "
+        "token a low lock figure is one signal among many, not a "
+        "verdict by itself."),
     "token2022_extensions": (
         "Some tokens give the issuer a master key that can freeze or "
         "move tokens in any wallet. Regulated stablecoins use this "
@@ -294,7 +322,10 @@ RULE_NOTES = {
         "This looks for groups of wallets that appear to be "
         "controlled by the same person, for example wallets funded "
         "from one source. A large insider share means the token "
-        "looks widely held but is really in few hands."),
+        "looks widely held but is really in few hands. Readings "
+        "above 100 percent are an accounting overlap in the "
+        "source, not a real share, so they warn instead of "
+        "failing."),
     "mutable_metadata": (
         "Metadata is the token's name, symbol, and picture. If it "
         "can still be changed, the creator can rename or rebrand the "
@@ -336,17 +367,23 @@ RULE_NOTES = {
         "launch has created before. Serial launchers who churn out "
         "token after token rarely stick around for any of them. It "
         "also fails outright when RugCheck flags the creator wallet "
-        "for a history of rugged tokens."),
+        "for a history of rugged tokens. For tokens without a "
+        "launchpad record, a weaker mint-count signal is used and "
+        "it can only warn, because protocol deployers also mint "
+        "many tokens."),
     "dev_already_sold": (
         "This compares what the creator bought at launch with what "
-        "they hold now. If almost all of it is gone, the creator has "
-        "already taken their profit and left buyers holding the "
-        "risk."),
+        "they hold now. If almost all of a large launch buy is "
+        "gone, the creator has already taken their profit and left "
+        "buyers holding the risk. Selling a small launch buy is "
+        "ordinary profit-taking, so small exits only warn."),
     "bundle_still_held": (
         "At launch, a group of wallets often buys in the first "
-        "seconds, sometimes coordinated by the creator. If those "
+        "seconds, sometimes coordinated by the creator. If a few "
         "wallets still hold a large share, they can sell together "
-        "and crash the price."),
+        "and crash the price. If many wallets still hold, that "
+        "spread-out base can also keep a floor under the price, "
+        "so dispersed bundles warn instead of failing."),
     "token2022_extended_controls": (
         "Some tokens can hide balances, rescale the balance your "
         "wallet displays, or let the issuer close the token "
@@ -361,7 +398,9 @@ RULE_NOTES = {
     "holder_count": (
         "This counts how many wallets hold the token. A token held "
         "by only a handful of wallets has no real community behind "
-        "it, and a few people control the whole market."),
+        "it, and a few people control the whole market. A brand "
+        "new token has not had time to gather holders, so very "
+        "young pools warn instead of failing."),
     "liquidity_ratio": (
         "This compares the money in the trading pool with the "
         "token's total market value. If the pool holds only a tiny "
@@ -380,8 +419,8 @@ RULE_NOTES = {
     "sell_route": (
         "This asks a major swap router for a real sell quote. If "
         "no route exists even though the pool holds money, "
-        "buyers may be able to get in but not out. A quote proves "
-        "a route exists; it is not a test transfer."),
+        "buyers may be able to get in but not out, so that fails. "
+        "A quote proves a route exists; it is not a test transfer."),
     "ticker_collision": (
         "Anyone can create a token with the same name and ticker "
         "as a famous one. If a different, verified token already "
@@ -403,19 +442,67 @@ class Verdict:
     token: str
     results: list[RuleResult] = field(default_factory=list)
 
+    # Option A2 aggregation (backtest-2026-12-05.md section 6-7,
+    # verdict-calibration-2026-12-05.md; PROPOSAL until re-validated
+    # on fresh tokens): FAIL only when a trap-class (critical) rule
+    # fails. Soft fails, warns and unknowns accumulate against a
+    # PASS budget instead of each sinking the token. Unknowns whose
+    # reason says "not applicable" never count against the budget
+    # (RateKite-style: unknown adds nothing beyond the budget).
+    # lp_locked + lp_lock_quality are one LP fact, counted once.
+    CRITICAL_RULES = frozenset({
+        "mint_authority", "freeze_authority", "token2022_extensions",
+        "single_sided_pool", "sell_route", "liquidity",
+        "single_holder", "holder_count", "dev_already_sold",
+    })
+    _LP_PAIR = ("lp_locked", "lp_lock_quality")
+    _SEVERITY = {FAIL: 3, WARN: 2, UNKNOWN: 1, PASS: 0}
+
+    def _effective_statuses(self) -> list[tuple[str, str, str]]:
+        """(rule, status, reason) with the LP pair merged to one."""
+        out: list[tuple[str, str, str]] = []
+        lp_entries = []
+        for r in self.results:
+            if r.rule in self._LP_PAIR:
+                lp_entries.append(r)
+            else:
+                out.append((r.rule, r.status, r.reason))
+        if lp_entries:
+            worst = max(lp_entries,
+                        key=lambda r: self._SEVERITY.get(r.status, 0))
+            out.append((worst.rule, worst.status, worst.reason))
+        return out
+
+    @property
+    def critical_fails(self) -> list[str]:
+        return [rule for rule, status, _ in self._effective_statuses()
+                if status == FAIL and rule in self.CRITICAL_RULES]
+
     @property
     def overall(self) -> str:
-        statuses = {r.status for r in self.results}
-        if FAIL in statuses:
+        eff = self._effective_statuses()
+        if any(status == FAIL and rule in self.CRITICAL_RULES
+               for rule, status, _ in eff):
             return FAIL
-        if WARN in statuses or UNKNOWN in statuses:
-            return WARN
-        return PASS
+        soft_fails = sum(1 for rule, status, _ in eff
+                         if status == FAIL
+                         and rule not in self.CRITICAL_RULES)
+        warns = sum(1 for _, status, _ in eff if status == WARN)
+        unknowns = sum(1 for _, status, reason in eff
+                       if status == UNKNOWN
+                       and "not applicable" not in reason.lower())
+        # PASS budget (PROPOSAL): at most 2 soft fails, 4 warns,
+        # 3 counted unknowns. PASS means "no trap-class flags
+        # found", never "safe"; every rule result stays visible.
+        if soft_fails <= 2 and warns <= 4 and unknowns <= 3:
+            return PASS
+        return WARN
 
     def to_dict(self) -> dict:
         return {
             "token": self.token,
             "verdict": self.overall,
+            "critical_fails": self.critical_fails,
             "rules": [
                 {"rule": r.rule, "status": r.status, "reason": r.reason,
                  "note": r.note}
@@ -652,9 +739,21 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                          "no LP-lock figure; GT has no LP-lock field)")
         v.results.append(RuleResult("lp_locked", UNKNOWN, lp_reason))
     elif lp < 50:
-        v.results.append(RuleResult("lp_locked", FAIL, f"LP locked {lp:.1f}% (<50%; {lp_source})"))
+        # Age-aware wording only (bands unchanged): established
+        # tokens commonly keep liquidity unlocked in CLMM and
+        # protocol pools that lock figures do not count, so on an
+        # old pool this reads as one soft signal among 29.
+        age_ctx = ("; established pools commonly hold liquidity "
+                   "unlocked in CLMM/protocol pools, so read this "
+                   "as one soft signal with lp_lock_quality"
+                   if age_h is not None and age_h >= 720 else "")
+        v.results.append(RuleResult("lp_locked", FAIL, f"LP locked {lp:.1f}% (<50%; {lp_source}){age_ctx}"))
     elif lp < 90:
-        v.results.append(RuleResult("lp_locked", WARN, f"LP locked {lp:.1f}% (50-90%; {lp_source})"))
+        age_ctx = ("; established pools commonly hold liquidity "
+                   "unlocked in CLMM/protocol pools, so read this "
+                   "as one soft signal with lp_lock_quality"
+                   if age_h is not None and age_h >= 720 else "")
+        v.results.append(RuleResult("lp_locked", WARN, f"LP locked {lp:.1f}% (50-90%; {lp_source}){age_ctx}"))
     else:
         v.results.append(RuleResult("lp_locked", PASS, f"LP locked {lp:.1f}% (>=90%; {lp_source})"))
 
@@ -774,13 +873,21 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
         v.results.append(RuleResult(
             "insider_network", UNKNOWN,
             "insider network data unavailable (RugCheck field absent)"))
+    elif insider > 100:
+        # Above 100% cannot be a share of supply: RugCheck network
+        # accounting overlaps (majors read 116-478% in the
+        # 2026-12-05 backtest). Demoted to WARN (Option A2): an
+        # impossible percentage must not FAIL a token.
+        v.results.append(RuleResult(
+            "insider_network", WARN,
+            f"insider networks read {insider:.1f}% of supply "
+            "(>100%: RugCheck network accounting overlaps, read as "
+            "heavy clustering, not a literal share; demoted to "
+            "warn, PROPOSAL; RugCheck)"))
     elif insider > 30:
-        overlap = (" (>100%: RugCheck network accounting overlaps, "
-                   "read as heavy clustering, not a literal share)"
-                   if insider > 100 else "")
         v.results.append(RuleResult(
             "insider_network", FAIL,
-            f"insider networks hold {insider:.1f}% of supply{overlap} "
+            f"insider networks hold {insider:.1f}% of supply "
             "(>30% PROPOSAL line; RugCheck)"))
     elif insider > 10:
         v.results.append(RuleResult(
@@ -1134,9 +1241,17 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                          "launch count, bands are a PROPOSAL "
                          "extrapolation)")
             if dev_mints >= 20:
+                # Option A2: the Jupiter devMints fallback must not
+                # FAIL established non-pump.fun tokens (backtest
+                # false positive: ORCA protocol deployer at 29).
+                # Capped at WARN on this path; FAIL stays on the
+                # pumpdata launch-count path and the RugCheck
+                # rug-history flag.
                 v.results.append(RuleResult(
-                    "creator_history", FAIL,
-                    f"{jup_label} (>=20 serial-launcher band)"))
+                    "creator_history", WARN,
+                    f"{jup_label} (>=20 serial-launcher band, capped "
+                    "at warn: devMints also counts protocol deployer "
+                    "mints, PROPOSAL)"))
             elif dev_mints >= 6:
                 v.results.append(RuleResult(
                     "creator_history", WARN,
@@ -1200,6 +1315,10 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
         return True
 
     # 19. Dev already sold: payer current balance vs launch buy.
+    # Size gate (Option A2, PROPOSAL): FAIL only when the initial
+    # launch share was material (>=10%) and >=90% is gone; a small
+    # launch buy fully sold is ordinary profit-taking, WARN max.
+    dev_sold_status = None
     if _launch_gate("dev_already_sold"):
         initial = _f(_rc(launch, "dev_initial_share_pct"))
         current = _f(_rc(launch, "dev_current_pct"))
@@ -1220,12 +1339,20 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                 f"currently holds {current:.1f}% ({launch_src})"))
         else:
             gone = max(0.0, 1.0 - current / initial) * 100.0
-            if gone >= 90:
+            if gone >= 90 and initial >= 10:
                 v.results.append(RuleResult(
                     "dev_already_sold", FAIL,
                     f"dev bought {initial:.1f}% at launch, now holds "
                     f"{current:.2f}% ({gone:.0f}% sold or moved; "
-                    f">=90% PROPOSAL near-full-exit line; {launch_src})"))
+                    f">=90% gone of a >=10% initial share, PROPOSAL "
+                    f"size-gated near-full-exit line; {launch_src})"))
+            elif gone >= 90:
+                v.results.append(RuleResult(
+                    "dev_already_sold", WARN,
+                    f"dev bought {initial:.1f}% at launch, now holds "
+                    f"{current:.2f}% ({gone:.0f}% sold or moved; "
+                    f"near-full exit but initial share under the 10% "
+                    f"PROPOSAL size gate, capped at warn; {launch_src})"))
             elif gone >= 50:
                 v.results.append(RuleResult(
                     "dev_already_sold", WARN,
@@ -1238,34 +1365,57 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                     f"dev bought {initial:.1f}% at launch, still holds "
                     f"{current:.2f}% ({gone:.0f}% sold or moved; "
                     f"{launch_src})"))
+        dev_sold_status = v.results[-1].status
 
     # 20. Bundle still held: launch-window buyers' current share.
+    # Context-aware (Option A2, PROPOSAL; calibration doc section
+    # 5): FAIL only when >=25% is still held AND concentrated
+    # (<=5 launch buyers, or the dev has fully exited a material
+    # launch buy). A dispersed bundle still holding is a holder
+    # base that can keep a floor, so it WARNs instead of failing.
     if _launch_gate("bundle_still_held"):
         hold_now = _f(_rc(launch, "launching_hold_now_pct"))
         at_creation = _f(_rc(launch, "bundle_supply_share_pct"))
         buyers = _rc(launch, "bundle_buyers_first_10s")
-        buyers_txt = (f"{int(buyers)} buyers in first 10s"
-                      if isinstance(buyers, (int, float))
-                      and not isinstance(buyers, bool) else "buyers unknown")
+        buyers_n = (int(buyers) if isinstance(buyers, (int, float))
+                    and not isinstance(buyers, bool) else None)
+        buyers_txt = (f"{buyers_n} buyers in first 10s"
+                      if buyers_n is not None else "buyers unknown")
         creation_txt = (f", took {at_creation:.1f}% at creation"
                         if at_creation is not None else "")
+        dev_exited = dev_sold_status == FAIL
+        concentrated = ((buyers_n is not None and buyers_n <= 5)
+                        or dev_exited)
         if hold_now is None:
             v.results.append(RuleResult(
                 "bundle_still_held", UNKNOWN,
                 "launching wallets' current holding unavailable "
                 f"({launch_src})"))
-        elif hold_now >= 25:
+        elif hold_now >= 25 and concentrated:
+            why = ("dev has exited" if dev_exited
+                   else f"only {buyers_n} launch buyers")
             v.results.append(RuleResult(
                 "bundle_still_held", FAIL,
                 f"launch-window buyers ({buyers_txt}{creation_txt}) "
-                f"still hold {hold_now:.1f}% of supply "
-                f"(>=25% high-risk line, iLoveTool4; {launch_src})"))
+                f"still hold {hold_now:.1f}% of supply, concentrated "
+                f"({why}; >=25% held in few hands, PROPOSAL "
+                f"supply-control line; {launch_src})"))
         elif hold_now >= 10:
+            if buyers_n is not None and buyers_n >= 10 and not dev_exited:
+                ctx = ("dispersed across many launch buyers; a "
+                       "spread-out holder base can keep a floor, "
+                       "so this warns instead of failing")
+            elif hold_now >= 25:
+                ctx = ("above the 25% line but not concentrated "
+                       "(buyer count above 5 and dev not fully "
+                       "exited), so this warns instead of failing")
+            else:
+                ctx = ">=10% PROPOSAL line"
             v.results.append(RuleResult(
                 "bundle_still_held", WARN,
                 f"launch-window buyers ({buyers_txt}{creation_txt}) "
                 f"still hold {hold_now:.1f}% of supply "
-                f"(>=10% PROPOSAL line; {launch_src})"))
+                f"({ctx}; {launch_src})"))
         else:
             v.results.append(RuleResult(
                 "bundle_still_held", PASS,
@@ -1434,9 +1584,20 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
             "holder count not published (GT, Jupiter and RugCheck "
             "publish none)"))
     elif holders_n < 25:
-        v.results.append(RuleResult(
-            "holder_count", FAIL,
-            f"{holders_n} holders (<25 PROPOSAL line; {holders_src})"))
+        # Age gate (Option A2, PROPOSAL; Jupiter-style age
+        # conditioning): a pool under 24h old cannot have grown a
+        # holder base yet, so the fail line warns instead. Dead
+        # tokens with old pools still fail.
+        if age_h is not None and age_h < 24:
+            v.results.append(RuleResult(
+                "holder_count", WARN,
+                f"{holders_n} holders (<25 PROPOSAL line, but pool "
+                f"age {age_h:.1f}h is under the 24h age gate, so "
+                f"this warns instead of failing; {holders_src})"))
+        else:
+            v.results.append(RuleResult(
+                "holder_count", FAIL,
+                f"{holders_n} holders (<25 PROPOSAL line; {holders_src})"))
     elif holders_n < 200:
         v.results.append(RuleResult(
             "holder_count", WARN,
@@ -1563,8 +1724,11 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
             "not applicable: token still on bonding curve, Jupiter "
             "does not route curve sells"))
     elif reserve is not None and reserve >= 1000:
+        # Option A2 critical class: no sell route despite real
+        # reserve is a trap (buyers can get in but not out), so
+        # this FAILs instead of warning.
         v.results.append(RuleResult(
-            "sell_route", WARN,
+            "sell_route", FAIL,
             f"no Jupiter sell route found despite ${reserve:,.0f} "
             "pool reserve (NO_ROUTES_FOUND; buyers may not be able "
             "to exit via aggregators; Jupiter quote API)"))

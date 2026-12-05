@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 29-rule engine, with 314
+brief, and a web app all run on the same 29-rule engine, with 337
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 2026-12-15). Not submitted yet.
 
@@ -409,6 +409,45 @@ python3 web/server.py        # or: ./web/run.sh
 Full table with sources lives in `tailscout/rules.py`. Thresholds
 marked PROPOSAL are Verdict proposals, not sourced constants.
 
+### How the verdict is decided (Option A2, PROPOSAL)
+
+The verdict FAILs only when a trap-class (critical) rule fails:
+mint or freeze authority still active, a dangerous Token-2022
+extension, a single-sided pool, no sell route despite real
+reserve, liquidity under the $1,000 floor, one non-pool wallet
+over 25% of supply, fewer than 25 holders on a pool at least 24h
+old, or a creator who bought at least 10% at launch and sold or
+moved at least 90% of it. Every other fail is a soft fail.
+
+PASS requires no critical fail and stays inside a published
+budget: at most 2 soft fails, 4 warnings, and 3 counted
+unknowns. Unknowns whose reason says "not applicable" (launch
+rules on non-pump.fun tokens, sell route on the bonding curve)
+never count against the budget. The two LP rules
+(`lp_locked`, `lp_lock_quality`) describe one fact and count
+once. Anything else is WARN. Every one of the 29 rule results
+stays visible in the memo and the web panel whatever the
+verdict, and PASS is worded "no trap-class flags found", never
+"safe".
+
+Why: the previous aggregation (any fail = FAIL; PASS = 29 of 29
+with zero unknowns) failed 70 of 70 sampled tokens and did not
+separate 10 known rugs from 12 survivors in the 2026-12-05
+backtest (`backtest-2026-12-05.md`). The A2 critical list was
+chosen from the rules that discriminated in that backtest, so
+its separation is partly in-sample; it is re-validated on fresh
+tokens and stays labeled PROPOSAL. The design follows published
+precedents gathered in `calibration-references-2026-12-05.md`:
+critical-vs-soft split (RugCheck weights, GoPlus 100-point
+criticals), age conditioning (Jupiter holistic model),
+cohort-split holder concentration (Nansen Token God Mode; the
+holders panel splits the top 10 into pool/LP, locker, burn,
+exchange-tagged, creator, other labeled, and unlabeled shares
+from RugCheck tags only), and unknown-adds-nothing beyond the
+budget (RateKite). Fresh-wallet holder share (Bubblemaps) is
+not implemented: no wallet-age field exists in the data
+already fetched, and it is not fabricated.
+
 | # | Rule | Pass | Warn | Fail | Source |
 |---|---|---|---|---|---|
 | 1 | mint_authority | revoked |, | active | GeckoTerminal |
@@ -421,24 +460,24 @@ marked PROPOSAL are Verdict proposals, not sourced constants.
 | 8 | lp_locked | ≥90% | 50-90% | <50% | RugCheck |
 | 9 | token2022_extensions | classic SPL, or Token-2022 clean | transfer fee >0 bps | permanent delegate / hook / pausable / non-transferable / default-frozen / fee >10% (PROPOSAL) | Solana RPC (mint account) |
 | 10 | lp_lock_quality | burned, or unlock >90d (PROPOSAL) | unlock ≤90d, expired locks, mechanism unverified | locked <50%, or >25% of locked USD expiring ≤7d (PROPOSAL) | RugCheck (lockers) |
-| 11 | insider_network | ≤10% (PROPOSAL) | 10-30% (PROPOSAL) | >30% (PROPOSAL) | RugCheck (insider networks) |
+| 11 | insider_network | ≤10% (PROPOSAL) | 10-30%, or >100% overlap accounting (PROPOSAL) | >30% and ≤100% (PROPOSAL) | RugCheck (insider networks) |
 | 12 | mutable_metadata | immutable | mutable |, | RugCheck (token metadata) |
 | 13 | wash_proxy | ≤50× | 50-200× | >200× | GeckoTerminal |
 | 14 | single_sided_pool | both sides hold reserves |, | one side 0, or <0.1% (PROPOSAL) | RugCheck (markets) |
 | 15 | lp_lock_permissions | burned (no permissions apply) | cliff >50% of locker USD on one date (PROPOSAL) |, (permissions not exposed → unknown) | RugCheck (lockers) |
 | 16 | pool_provenance | graduated, or LP burned | no graduation + LP locked <90% |, | Solana RPC (pump.fun BondingCurve) |
 | 17 | token2022_latent_authority | classic SPL, or no live set-authority on benign extensions | hook null programId / fee 0 bps with live authority |, | Solana RPC (mint account) |
-| 18 | creator_history | payer 0-5 prior launches | payer 6-19 prior | payer 20+ prior, or prior confirmed rug | pumpdata.fun (launch record) / Solana RPC |
-| 19 | dev_already_sold | dev holds most of launch buy | >=50% of launch buy sold or moved (PROPOSAL) | >=90% of launch buy sold or moved (PROPOSAL) | pumpdata.fun (launch record) + Solana RPC (payer balance) |
-| 20 | bundle_still_held | launch buyers hold <10% | launch buyers hold 10-25% (PROPOSAL) | launch buyers hold >=25% | pumpdata.fun (launch record) |
+| 18 | creator_history | payer 0-5 prior launches | payer 6-19 prior; Jupiter devMints fallback caps at warn (PROPOSAL) | payer 20+ prior on the launch-record path, or prior confirmed rug | pumpdata.fun (launch record) / Solana RPC |
+| 19 | dev_already_sold | dev holds most of launch buy | >=50% of launch buy sold or moved; near-full exit of a <10% initial share caps at warn (PROPOSAL) | >=90% gone of an initial share >=10% (PROPOSAL size gate) | pumpdata.fun (launch record) + Solana RPC (payer balance) |
+| 20 | bundle_still_held | launch buyers hold <10% | launch buyers hold >=10%; dispersed bundles (>=10 buyers) warn at any share (PROPOSAL) | >=25% held AND concentrated (<=5 buyers or dev exited) (PROPOSAL) | pumpdata.fun (launch record) |
 | 21 | wash_churn (sampled) | rapid round trips ≤35% (PROPOSAL) | 35-65% (PROPOSAL) | >65% (PROPOSAL) | GeckoTerminal (sampled trades) |
 | 22 | token2022_extended_controls | classic SPL, or no extended controls | confidential transfers / scaled-UI or interest-bearing with live authority / mint close authority |, | Solana RPC (mint account) |
 | 23 | single_holder | ≤10% (PROPOSAL) | 10-25% (PROPOSAL) | >25% (PROPOSAL) | RugCheck (topHolders ex-pool) |
-| 24 | holder_count | ≥200 (PROPOSAL) | 25-199 (PROPOSAL) | <25 (PROPOSAL) | GeckoTerminal / Jupiter / RugCheck |
+| 24 | holder_count | ≥200 (PROPOSAL) | 25-199; <25 on a pool under 24h old (PROPOSAL age gate) | <25 on a pool at least 24h old (PROPOSAL) | GeckoTerminal / Jupiter / RugCheck |
 | 25 | liquidity_ratio | ≥5% of market value (PROPOSAL) | 1-5% (PROPOSAL) | <1% (PROPOSAL) | Jupiter (total liquidity) / GeckoTerminal |
 | 26 | lp_providers | ≥5 (PROPOSAL) | 2-4 (PROPOSAL) | 1 (PROPOSAL) | RugCheck (totalLPProviders) |
 | 27 | social_presence | website/social link present | no links published (PROPOSAL, warn-only) |, | GeckoTerminal (token info) / DexScreener |
-| 28 | sell_route | Jupiter sell route exists (quote) | no route despite ≥$1k reserve, not on curve |, | Jupiter (swap quote) |
+| 28 | sell_route | Jupiter sell route exists (quote) |, | no route despite ≥$1k reserve, not on curve | Jupiter (swap quote) |
 | 29 | ticker_collision | no verified namesake, or this mint is the verified one | different verified mint shares the ticker |, | Jupiter (token search) |
 
 ## Honest limits and roadmap
@@ -483,15 +522,19 @@ the same checks run on CoinGecko data. Keyless and keyed modes
 run the identical 29 rules; only the pool and token-info source
 changes, and every figure keeps its source label either way.
 
-A green result filters common traps only. It is not a safety
-guarantee and not financial advice.
+A green result means no trap-class flags were found within the
+published budget. It is not a safety guarantee and not
+financial advice.
 
 ## Testing
 
-314 automated tests pass (`python3 -m unittest discover -s tests`).
+337 automated tests pass (`python3 -m unittest discover -s tests`),
+including `tests/test_a2_calibration.py` for the A2 aggregation,
+gates, demotions, and holder cohort split.
 A formal whitebox and blackbox test report from 2026-12-05, with
 per-case expected versus actual results against the live site,
-is in [test-report-2026-12-05.md](test-report-2026-12-05.md).
+is in [test-report-2026-12-05.md](test-report-2026-12-05.md)
+(addendum covers the A2 calibration).
 
 ## License
 

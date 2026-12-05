@@ -476,6 +476,321 @@
       "gap": "G1 dev-already-sold (round 3, rejected path)",
       "accessed": "2026-12-04",
       "verified": false
+    },
+    {
+      "title": "Nansen Academy — Smart Money 101",
+      "url": "https://academy.nansen.ai/articles/2132837-smart-money-101",
+      "type": "official",
+      "claim": "Smart Money labels: manual + automated identification, ranked within activity categories by PnL/ROI/win rate; timeframe labels 30D/90D/180D/all-time with different bars; criteria families performance/diversity/consistency",
+      "gap": "C4 wallet labeling / smart money (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Nansen — What is Smart Money in Crypto: our methodology",
+      "url": "https://nansen.ai/post/what-is-smart-money-in-crypto-a-detailed-look-into-our-methodology",
+      "type": "official",
+      "claim": "Two labeling workflows (manual expert + automated criteria); institutions/funds/whales labeled from onchain + offchain data; top performers auto-labeled per category",
+      "gap": "C4 wallet labeling / smart money (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Nansen Academy — Token God Mode holder distribution workflow",
+      "url": "https://academy.nansen.ai/en/articles/0479852-how-to-use-token-god-mode-to-compare-holder-distribution",
+      "type": "official",
+      "claim": "Compare top 5/10/20 holder share, track distribution improving vs worsening over time, Distribution Score on Holders tab; Team/Vesting labels flagged for unlock cliffs; no PASS/FAIL verdict issued",
+      "gap": "C2 holder concentration ex-infrastructure (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Jupiter Docs — Token Verification criteria",
+      "url": "https://docs.jup.ag/user-docs/launch/vrfd/token-verification",
+      "type": "official",
+      "claim": "Verification is holistic: no single metric in isolation, criteria balance each other, expectations vary by token age and category (stablecoin, utility); holders judged on distribution quality not count",
+      "gap": "C1 verdict aggregation (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Scorplabs — RugCheck Score Explained",
+      "url": "https://trader.scorplabs.online/blog/rugcheck-score-explained-solana",
+      "type": "secondary",
+      "claim": "RugCheck score is an additive unbounded sum normalized 0-100, higher is worse; per-risk warn/danger levels with contextual weights (same Low Liquidity flag 3000 danger on one token, 1270 warn on another); flag is high-signal, pass is low-signal on launchpads",
+      "gap": "C1 verdict aggregation (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "FluxRPC Docs — RugCheck risk score bands",
+      "url": "https://fluxrpc.com/docs/rugcheck",
+      "type": "secondary",
+      "claim": "RugCheck bands: Good raw <1000 (normalized <~21), Warning 1000-5000 (~21-40), Danger >5000 (>~40); raw score unbounded sum of detected risks",
+      "gap": "C1 verdict aggregation (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Bitsy Wiki — Liquidity and Holders (token false alarms)",
+      "url": "https://wiki.bitsy.services/wiki/economics/defi/token-false-alarms/liquidity-and-holders/",
+      "type": "secondary",
+      "claim": "RugCheck fixed weights mint 50000/freeze 25000/mutable metadata 100; majors read 2026-08-31: RENDER 76, mSOL 71, JTO 30, BONK/JUP/PYTH/W 7, USDC 1 (allowlist); lpLockedPct <25% BONK, <2% JUP/PYTH/W/RENDER/mSOL, 0 USDC, so any require-N%-locked rule fails almost every established token; TokenSniffer absolute thresholds 5% wallet / 95% LP locked, score forced 0 when flagged",
+      "gap": "C1 verdict aggregation (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Fibrous Docs — Token Security Scoring System (GoPlus-based)",
+      "url": "https://docs.fibrous.finance/fibrous-solutions/fibrous-interface/token_security",
+      "type": "secondary",
+      "claim": "Critical risks (honeypot, hidden owner, take-back ownership, 100% tax) each +100 points = CRITICAL alone; graded taxes 50/30/10; positive signals subtract (renounced -50); bands 0-19 safe, 20-49 medium, 50-99 high, 100+ critical",
+      "gap": "C1 verdict aggregation (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Solana Compass — Solsniffer review",
+      "url": "https://solanacompass.com/projects/solsniffer",
+      "type": "secondary",
+      "claim": "Snifscore 0-100 higher-is-safer from 18+ indicators; weights proprietary, audit page lists fired checks but number cannot be rebuilt; score updates as on-chain conditions change",
+      "gap": "C1 verdict aggregation (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "SolScanner — Bubblemaps review (score and clusters)",
+      "url": "https://solscanner.org/reviews/bubblemaps",
+      "type": "secondary",
+      "claim": "Bubblemaps score 0-100 decentralization over top 250 holders excluding exchanges, DEX pools and contracts; more/larger clusters lower the score; clusters are investigation starts, not proof of common ownership",
+      "gap": "C2 holder concentration ex-infrastructure (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "j.tools — Token Holder Distribution: what top 10 percentage is safe",
+      "url": "https://j.tools/en/blog/how-to-read-token-holder-distribution",
+      "type": "secondary",
+      "claim": "Top-10 bands apply to real wallets after excluding LP and exchange accounts: <15% wide, 15-30% common, 30-50% significant, >50% few parties control exit; flag any single non-pool non-exchange wallet >5% separately",
+      "gap": "C2 holder concentration ex-infrastructure (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "RateKite — Token Holder Concentration guide",
+      "url": "https://ratekite.com/guides/holder-concentration",
+      "type": "secondary",
+      "claim": "Graded points pools-excluded: top-10 >25% +6, >40% +12, >60% +20; largest holder >5% +3, >10% +8, >25% +15; missing holder data adds no points and shows not available",
+      "gap": "C2 holder concentration ex-infrastructure (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "PumpPill — Solana Memecoin Bundles: can they get out",
+      "url": "https://www.pumppill.org/learn/bundles-can-they-get-out",
+      "type": "secondary",
+      "claim": "85% of 18,211 scanned launches had a coordinated first-slot cluster, 62% had a cluster >50% supply, so bundle presence alone cannot be a fail; runners vs collapses separated by cluster exit capacity (breakeven cap vs current cap) and outside demand, not supply share; no documented good-outcome anti-sniper bundle case found",
+      "gap": "C3 bundle context (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Talk.Markets — Bundles on Solana explained (FAQ)",
+      "url": "https://talk.markets/t/bundles-on-solana-explained/5753",
+      "type": "community",
+      "claim": "Bundling is not always bad, only if they sell/kill the token; supply held in the right hands can be a good sign; automated bundle detection misclassifies, human judgement required",
+      "gap": "C3 bundle context (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Bitquery — Solstice memecoin bundling investigation",
+      "url": "https://bitquery.io/investigations/solstice-memecoin-bundling",
+      "type": "secondary",
+      "claim": "Bubblemaps X thread checked against Bitquery data: one 542-wallet cluster created/bought five promoted coins, dev wallets took 51.8% at launch and sold within 20-27 minutes; harmful pattern is concentration plus fast coordinated exit",
+      "gap": "C3 bundle context (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "maxxmonderoy/meme-coin- CLAUDE.md — vendor score pitfalls (live probes)",
+      "url": "https://github.com/maxxmonderoy/meme-coin-/blob/HEAD/CLAUDE.md",
+      "type": "community",
+      "claim": "Live probes 2026-08-23: BONK scores 96/100 risk on RugCheck because raw score sums per-market rows (same risk repeated per pool); never gate a decision on any vendor composite score, read underlying fields; cached reports lag rugs",
+      "gap": "C1 verdict aggregation (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Unhosted vs RugCheck head-to-head (same 40 tokens)",
+      "url": "https://www.unhosted.ai/compare/unhosted-vs-rugcheck",
+      "type": "secondary",
+      "claim": "Same 37 new tokens 2026-10-21: of 12 that went bad in 7 days RugCheck warned on 3; RugCheck rated RAY DANGER (15646) while five other majors GOOD; vendor-run test, evidence not verdict",
+      "gap": "C1 verdict aggregation (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Veritas — token holder intelligence methodology",
+      "url": "https://www.veritas.garden/app?view=methodology",
+      "type": "secondary",
+      "claim": "Starts at 100, bounded penalties per factor (owner concentration -30, hidden clusters -30, insider selling -15, smart money -12/+5, fresh-wallet demand -5); grades Strong 80+, Fair 60-79, Caution 40-59, High risk <40; exchanges/contracts excluded from ownership analysis; clusters merged via related-wallets/first-funder",
+      "gap": "C1 verdict aggregation (calibration round)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Arkham Intel API docs (llms-full.txt) — entity-first, confidence-scored attribution",
+      "url": "https://arkm.com/llms-full.txt",
+      "type": "official",
+      "claim": "Entity-first data model; Verified labels >=98% confidence vs Entity Predictions >=80% probabilistic; ULTRA engine proprietary; API plans custom from $100, labels paywalled; token holders grouped by entity",
+      "gap": "C4 wallet labeling / smart money (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Arkham deanonymization methodology (secondary)",
+      "url": "https://undercodetesting.com/arkham-intel-the-blockchain-de-anonymization-engine-thats-turning-crypto-inside-out-heres-how-to-weaponize-it-video/",
+      "type": "secondary",
+      "claim": "Clustering via AI/ML + Common Input Ownership Heuristic, off-chain public data cross-reference, in-house investigators and Intel Marketplace bounties; entities/labels/tags hierarchy",
+      "gap": "C4 wallet labeling / smart money (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Dune Docs — Solana curated data overview",
+      "url": "https://docs.dune.com/data-catalog/curated/solana/overview",
+      "type": "official",
+      "claim": "Curated Solana tables (instruction_calls, token_accounts, dex trades) for SQL analysis; public forkable dashboards; queries are the methodology",
+      "gap": "C1 verdict aggregation (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Dune suspicious Solana launches tutorial (Medium)",
+      "url": "https://medium.com/@wrappedpepe04/how-can-i-use-dune-to-track-suspicious-token-launches-on-solana-46047f4d27e3",
+      "type": "community",
+      "claim": "New mints via initializeMint; flag <50 holders or single wallet >90%; wash via high volume with <5 unique traders in dex.trades",
+      "gap": "C1 verdict aggregation (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Chainalysis 2025 pump-and-dump pattern test (secondary summary)",
+      "url": "https://web3universe.today/article/what-are-memecoins-and-how-do-you-spot-a-rug-pull",
+      "type": "secondary",
+      "claim": "2,063,519 tokens launched 2024; flag = one address removed >=65% of pool liquidity ($1k+), >100 txns, then 30d inactive; 74,037 (3.59%) flagged; ~94% emptied by pool creator; pattern not intent",
+      "gap": "C1 verdict aggregation (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Solidus Labs — Solana Rug Pulls and Pump-and-Dumps report",
+      "url": "https://www.soliduslabs.com/reports/solana-rug-pulls-pump-dumps-crypto-compliance",
+      "type": "secondary",
+      "claim": "7M+ pump.fun tokens >=5 trades Jan24-Mar25, only ~97k kept >$1k liquidity (98.6% collapsed); 388k Raydium pools ~93% soft-rug sweeps (>=90% removed), median $2,832",
+      "gap": "C1 verdict aggregation (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "arXiv — Catching the Rug: Early Prediction of Fraudulent Memecoins on Solana via ML",
+      "url": "https://arxiv.org/html/2608.20271v2",
+      "type": "secondary",
+      "claim": "6.4M Solana tokens/7mo; rugs driven by liquidity manipulation not code backdoors; most show rug traits within 1h; XGBoost on first 5 min predicts 1h outcomes; cross-platform needs multi-source fusion",
+      "gap": "C1 verdict aggregation (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Messari — The Return of Pump.fun (newsletter)",
+      "url": "https://newsletter.messari.io/p/the-return-of-pump-fun-solana-s-meme-empire-reigns-again-1",
+      "type": "secondary",
+      "claim": "Ecosystem-level: 12-13M tokens launched, small fraction graduate; Pump.fun largest Solana app by revenue; full reports paywalled; no per-token safety methodology published",
+      "gap": "C1 verdict aggregation (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "bitsCrunch Docs — Reputation Score (network contributors)",
+      "url": "https://docs.bitscrunch.com/docs/network/reputation_score/",
+      "type": "official",
+      "claim": "Public reputation score covers network contributors (proposals/reviews, royalty tiers), not token safety; wallet reputation product is API-only with proprietary weights",
+      "gap": "C4 wallet labeling / smart money (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "bitsCrunch Wallet Reputation Score factor breakdown (secondary)",
+      "url": "https://www.instagram.com/p/DNDszoLpaAV/",
+      "type": "secondary",
+      "claim": "Nine factors: wallet age, volume, frequency, token quality, risk interactions, anomalous patterns, smart contract use, staking/governance, CEX interactions; 0-100; trust requires positive presence not just absence of red flags",
+      "gap": "C4 wallet labeling / smart money (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Helius — Plug and Play Token Extensions (tutorial)",
+      "url": "https://www.helius.dev/blog/plug-and-play-token-extensions",
+      "type": "official",
+      "claim": "Delegate tokens: absolute authority including moving tokens out of accounts that do not belong to you; extensions composable at mint creation, cannot be added later",
+      "gap": "C5 Token-2022 extension risk (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Helius Docs — How to Use getTokenLargestAccounts",
+      "url": "https://www.helius.dev/docs/rpc/guides/gettokenlargestaccounts",
+      "type": "official",
+      "claim": "Returns up to 20 largest token accounts (not wallets) per mint; owner resolution needs second getAccountInfo call; fixed limit, no pagination",
+      "gap": "C2 holder concentration ex-infrastructure (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Scorplabs — Solana Top Holders: 8 in 10 Accounts Empty on a Stillborn",
+      "url": "https://trader.scorplabs.online/blog/solana-top-holders-empty-token-accounts-stillborn",
+      "type": "secondary",
+      "claim": "getTokenLargestAccounts includes zero-balance accounts: 219/270 (81.1%) empty on 30 stillborn mints; bonding curve is largest non-empty on 8/8; filter uiAmount>0 and exclude curve before counting",
+      "gap": "C2 holder concentration ex-infrastructure (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "dev.to — How to Detect Solana Rug Pulls, Bundlers and Wash Trading for Free",
+      "url": "https://dev.to/autocatsol/how-to-detect-solana-rug-pulls-bundlers-and-wash-trading-for-free-no-wallet-connect-4d4g",
+      "type": "community",
+      "claim": "Five free-RPC checks; bundles leave fingerprint in slots not names (same-slot creation or same funder = one person); wash = unique signers vs trades + same-slot round trips; exit impact at size; clean contract is not a good token",
+      "gap": "C3 bundle context (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "Stalkchain — What Is a Good Holder Distribution for a Solana Token",
+      "url": "https://stalkchain.com/blog/solana-holder-distribution",
+      "type": "secondary",
+      "claim": "No universal safe percentage; three views: raw, adjusted actor (ex-infrastructure, grouped), exit overhang; denominator-confidence grades verified/partial/unknown; report ranges when exclusion unverified; shared CEX funding is weak cluster evidence",
+      "gap": "C2 holder concentration ex-infrastructure (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "memecoin.wiki — How to Spot a Rug Pull",
+      "url": "https://memecoin.wiki/wiki/how_to_spot_a_rug_pull",
+      "type": "community",
+      "claim": "Five trenches checks; bundle has defensive pitch but heavily bundled = warning; dev holding via bundle materially worse than open-market buy; no single check disqualifying, full list catches rugs",
+      "gap": "C3 bundle context (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
+    },
+    {
+      "title": "SolBundler — How to Protect Your Token from Sniper Bots (vendor)",
+      "url": "https://solbundler.app/blog/how-to-avoid-sniper-bots",
+      "type": "secondary",
+      "claim": "Block-0 Jito bundle marketed as anti-sniper; recommended capture 20-40% supply; >50% raises red flags even per vendor; vendor interest in normalizing bundles",
+      "gap": "C3 bundle context (calibration round 2)",
+      "accessed": "2026-12-05",
+      "verified": true
     }
   ]
 }

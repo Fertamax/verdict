@@ -93,3 +93,41 @@ No functional defects were found. The following observations are recorded honest
 
 Whitebox: 314 of 314 tests pass, with the core invariants (unknown stays unknown, proposal thresholds labeled, attribution present, no em-dashes in user-facing copy, proof hash integrity) covered by automated tests.
 Blackbox: 17 of 17 cases pass on both builds. Input validation is strict and consistent, caching is honest, error handling returns clear JSON without crashes, and the rendered page has no horizontal overflow at mobile or desktop widths. The only gaps are performance (trending latency) and one pending manual deployment step, both documented above.
+
+## 5. Addendum: Option A2 calibration (2026-12-05, later same day)
+
+After this report, the verdict aggregation was recalibrated
+(Option A2; see `backtest-2026-12-05.md` section 6-7 and
+`verdict-calibration-2026-12-05.md`). The blackbox cases above
+were run under the previous aggregation (any fail = FAIL;
+PASS = 29 of 29), so their verdict counts are historical.
+
+What changed:
+
+- FAIL now requires a trap-class (critical) rule to fail:
+  mint/freeze authority, dangerous Token-2022 extensions,
+  single-sided pool, no sell route, liquidity below floor,
+  single_holder over 25%, holder_count under 25 (age-gated at
+  24h), dev_already_sold (size-gated at 10% initial share).
+- PASS budget (PROPOSAL): at most 2 soft fails, 4 warnings, 3
+  counted unknowns; "not applicable" unknowns never count;
+  the lp_locked + lp_lock_quality pair counts once.
+- Demotions: insider_network readings over 100% warn (overlap
+  accounting); creator_history Jupiter devMints fallback caps
+  at warn; bundle_still_held fails only when at least 25% is
+  held AND concentrated (at most 5 buyers or dev exited);
+  sell_route NO_ROUTES_FOUND with real reserve now fails
+  (was warn).
+- Holders panel and memo now split the top-10 share by labeled
+  cohort (pool/LP, locker, burn, exchange-tagged, creator,
+  other labeled, unlabeled) from RugCheck knownAccounts tags,
+  with an ex-infrastructure concentration figure. Fresh-wallet
+  holder share is not implemented (no wallet-age field in the
+  data already fetched; not fabricated).
+
+Whitebox after the change: 337 tests pass, including 23 new
+tests in `tests/test_a2_calibration.py`. One pre-existing test
+was updated for the sell_route change
+(`test_no_route_fails_with_reserve`). Validation distributions
+(backtest sets + fresh trenches sample under the new code) are
+recorded in `sample_output/a2_validation_2026-12-05/`.
