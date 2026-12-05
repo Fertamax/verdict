@@ -1,0 +1,221 @@
+"""Hybrid Solana RPC transport (stdlib only).
+
+Endpoint chain, in order:
+- HELIUS_API_KEY set (real environment or local .env, gitignored):
+  Helius primary (https://mainnet.helius-rpc.com/?api-key=<key>),
+  public mainnet-beta RPC as automatic fallback.
+- No key: public mainnet-beta RPC only (keyless, the hosted
+  Railway service runs this way).
+- An explicit rpc_url argument replaces the chain with that single
+  endpoint (tests, custom providers).
+
+Failover is per call: a failed attempt (transport error, timeout,
+HTTP error, RPC 429) moves to the next endpoint on the next
+attempt, so one dead or rate-limited endpoint does not fail the
+whole check. The retry budget is shared and bounded: at most
+retries x endpoints attempts per call, never an open loop. The
+endpoint that served the last successful call is recorded as
+last_source ("solana-rpc-helius" / "solana-rpc-public") so results
+can label where their figures came from.
+
+Signature-scan caps follow the primary endpoint: 10,000 on the
+Helius path (archival calls are reliable there), 3,000 on the
+public path (large responses truncate on some egress paths,
+observed live 2026-12-05).
+
+The key is read from the environment only and placed in the
+request URL. It is never printed, logged, committed, or written
+into any output; error strings are scrubbed of it defensively. A
+key held in an external vault (for example Muse's Secure
+Vault) cannot be read by this code: local Helius use requires the
+user to put their own key in .env (see .env.example).
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+
+PUBLIC_RPC_URL = "https://api.mainnet-beta.solana.com"
+HELIUS_RPC_BASE = "https://mainnet.helius-rpc.com/"
+
+PUBLIC_SIG_CAP = 3000
+HELIUS_SIG_CAP = 10000
+
+LABEL_HELIUS = "solana-rpc-helius"
+LABEL_PUBLIC = "solana-rpc-public"
+LABEL_CUSTOM = "solana-rpc-custom"
+
+
+def helius_api_key(environ: dict | None = None) -> str:
+    """The Helius key from the environment, or "" when unset.
+
+    Loads a local .env first (same loader as the CoinGecko client;
+    real environment variables always win). Returned for URL
+    construction only; never log it.
+    """
+    env = os.environ if environ is None else environ
+    if environ is None:
+        try:
+            from .coingecko_client import _load_dotenv
+            _load_dotenv()
+        except Exception:
+            pass  # .env is optional; absence is not an error
+    return str(env.get("HELIUS_API_KEY", "") or "").strip()
+
+
+def helius_rpc_url(key: str) -> str:
+    """Helius endpoint URL carrying the key as the api-key param."""
+    return HELIUS_RPC_BASE + "?api-key=" + urllib.parse.quote(key, safe="")
+
+
+@dataclass(frozen=True)
+class RpcEndpoint:
+    url: str
+    label: str
+    is_helius: bool = False
+
+    @property
+    def sig_cap(self) -> int:
+        return HELIUS_SIG_CAP if self.is_helius else PUBLIC_SIG_CAP
+
+
+def _endpoint_for(url: str) -> RpcEndpoint:
+    if url.startswith(HELIUS_RPC_BASE):
+        return RpcEndpoint(url, LABEL_HELIUS, True)
+    if url == PUBLIC_RPC_URL:
+        return RpcEndpoint(url, LABEL_PUBLIC, False)
+    return RpcEndpoint(url, LABEL_CUSTOM, False)
+
+
+def rpc_endpoints(rpc_url: str | None = None,
+                  environ: dict | None = None) -> list[RpcEndpoint]:
+    """The ordered endpoint chain (primary first)."""
+    if rpc_url:
+        return [_endpoint_for(rpc_url)]
+    key = helius_api_key(environ)
+    if key:
+        return [RpcEndpoint(helius_rpc_url(key), LABEL_HELIUS, True),
+                RpcEndpoint(PUBLIC_RPC_URL, LABEL_PUBLIC, False)]
+    return [RpcEndpoint(PUBLIC_RPC_URL, LABEL_PUBLIC, False)]
+
+
+def resolve_rpc_url(rpc_url: str | None = None,
+                    environ: dict | None = None) -> tuple[str, bool]:
+    """Primary endpoint as (url, is_helius). Compat helper."""
+    primary = rpc_endpoints(rpc_url, environ)[0]
+    return primary.url, primary.is_helius
+
+
+def sig_cap(is_helius: bool) -> int:
+    return HELIUS_SIG_CAP if is_helius else PUBLIC_SIG_CAP
+
+
+class HybridRpc:
+    """JSON-RPC caller with per-call failover across endpoints.
+
+    call() returns the RPC `result` (dict/list/scalar) or None on
+    failure; it never raises for transport problems. last_source
+    names the endpoint that served the most recent successful
+    call; last_error carries a scrubbed failure description.
+    """
+
+    def __init__(self, rpc_url: str | None = None,
+                 environ: dict | None = None,
+                 timeout: int = 25, retries: int = 3,
+                 min_interval: float = 1.0,
+                 user_agent: str = "tailscout/0.1",
+                 sleep_fn=time.sleep):
+        self.endpoints = rpc_endpoints(rpc_url, environ)
+        self.timeout = timeout
+        self.retries = max(1, retries)
+        self.min_interval = min_interval
+        self.user_agent = user_agent
+        self._sleep = sleep_fn
+        self._last_call = 0.0
+        self.last_source: str | None = None
+        self.last_error: str | None = None
+        key = helius_api_key(environ) if rpc_url is None else ""
+        self._secret = key or None
+
+    @property
+    def primary(self) -> RpcEndpoint:
+        return self.endpoints[0]
+
+    @property
+    def url(self) -> str:
+        """Primary endpoint URL (may carry the key; never log it)."""
+        return self.primary.url
+
+    @property
+    def using_helius(self) -> bool:
+        return self.primary.is_helius
+
+    def _scrub(self, text: str) -> str:
+        if self._secret and self._secret in text:
+            return text.replace(self._secret, "***")
+        return text
+
+    def _throttle(self) -> None:
+        delta = time.monotonic() - self._last_call
+        if delta < self.min_interval:
+            self._sleep(self.min_interval - delta)
+        self._last_call = time.monotonic()
+
+    def call(self, method: str, params: list):
+        payload = json.dumps({"jsonrpc": "2.0", "id": 1,
+                              "method": method,
+                              "params": params}).encode("utf-8")
+        total_attempts = self.retries * len(self.endpoints)
+        for attempt in range(total_attempts):
+            ep = self.endpoints[attempt % len(self.endpoints)]
+            self._throttle()
+            try:
+                req = urllib.request.Request(
+                    ep.url, data=payload, method="POST",
+                    headers={"Content-Type": "application/json",
+                             "User-Agent": self.user_agent,
+                             # Some egress proxies truncate keep-alive
+                             # responses (IncompleteRead, 2026-12-05).
+                             "Connection": "close"})
+                with urllib.request.urlopen(
+                        req, timeout=self.timeout) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                self.last_error = self._scrub(
+                    f"{ep.label} HTTP {e.code} ({method})")
+                if attempt < total_attempts - 1:
+                    self._sleep(10 * (attempt + 1) if e.code == 429
+                                else 2 * (attempt + 1))
+                    continue
+                return None
+            except (urllib.error.URLError, TimeoutError, ValueError,
+                    OSError, http.client.HTTPException) as e:
+                # http.client.HTTPException covers IncompleteRead on
+                # large responses (observed live 2026-12-05).
+                self.last_error = self._scrub(
+                    f"{ep.label} {type(e).__name__}: {e}")
+                if attempt < total_attempts - 1:
+                    self._sleep(2 * (attempt + 1))
+                    continue
+                return None
+            if "error" in body:
+                err = body["error"] or {}
+                self.last_error = self._scrub(
+                    f"{ep.label} RPC error {err.get('code')}: "
+                    f"{err.get('message')}")
+                if err.get("code") == 429 \
+                        and attempt < total_attempts - 1:
+                    self._sleep(10 * (attempt + 1))
+                    continue
+                return None
+            self.last_source = ep.label
+            self.last_error = None
+            return body.get("result")
+        return None
