@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 29-rule engine, with 400
+brief, and a web app all run on the same 29-rule engine, with 420
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 16 Dec 2026 06:59 WIB).
 Not submitted yet.
@@ -113,7 +113,10 @@ evaluated token.
   `/onchain/networks/{network}/tokens/{address}`,
   `/onchain/networks/{network}/tokens/{address}/info`,
   `/onchain/networks/{network}/tokens/{address}/top_holders` (Pro),
-  `/onchain/pools/megafilter` (Analyst and above).
+  `/onchain/pools/megafilter` (Analyst and above),
+  `/coins/{platform}/contract/{address}` (listing categories for
+  the token-type panel; works keyless, unlisted coins return
+  404 and the signal stays absent).
 - Spike result (2026-12-04, keyless): new/trending pools return 200
   without a key; token, token info, and top holders return 401 without
   a key; megafilter returns 401 `10002 API Key Missing` on pro-api.
@@ -531,6 +534,20 @@ budget (RateKite). Fresh-wallet holder share (Bubblemaps) is
 not implemented: no wallet-age field exists in the data
 already fetched, and it is not fabricated.
 
+Next to the verdict, a token-type panel answers what a token
+looks like: "Project signals found", "Looks like a meme
+token", "Community token signals", "Stablecoin", "Too new to
+classify", or "Unclear" (`tailscout/token_type.py`, design in
+`token-type-research-2026-12-05.md`). It scores transparent
+points from sources already fetched (Jupiter category tags and
+CoinGecko listing categories carry the weight; creator-written
+description keywords and launchpad/age priors are weak; a
+website scores zero because one can be copied or bought) and
+needs a 2-point margin, otherwise "Unclear". Fresh tokens read
+"Too new to classify" instead of a guess. Token type is not a
+safety signal: it is computed after the verdict and never
+feeds it, which a test pins.
+
 | # | Rule | Pass | Warn | Fail | Source |
 |---|---|---|---|---|---|
 | 1 | mint_authority | revoked |, | active | GeckoTerminal |
@@ -641,13 +658,15 @@ financial advice.
 
 ## Testing
 
-400 automated tests pass (`python3 -m unittest discover -s tests`),
+420 automated tests pass (`python3 -m unittest discover -s tests`),
 including `tests/test_a2_calibration.py` for the A2 aggregation,
 gates, demotions, and holder cohort split,
 `tests/test_unknown_explanations.py` for the detailed unknown
-explanations, and `tests/test_dev_exit_refinement.py` for the
+explanations, `tests/test_dev_exit_refinement.py` for the
 dev-exit demotion, its WARN ceiling, and the top-10 cohort
-presentation.
+presentation, and `tests/test_token_type.py` for the token-type
+classification (including the pinned rule that it never changes
+a verdict).
 A formal whitebox and blackbox test report from 2026-12-05, with
 per-case expected versus actual results against the live site,
 is in [test-report-2026-12-05.md](test-report-2026-12-05.md)

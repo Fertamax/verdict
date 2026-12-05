@@ -31,6 +31,7 @@ from .mint_client import MintClient
 from .pumpfun_client import PumpFunClient
 from .rugcheck_client import RugCheckClient
 from .rules import evaluate
+from .token_type import classify_entry_inputs
 from .trades_client import TradesClient
 
 
@@ -92,6 +93,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-lockers", action="store_true",
                     help="skip on-chain lock-permission reads "
                          "(Jupiter/Streamflow lock accounts via RPC)")
+    ap.add_argument("--no-token-type", action="store_true",
+                    help="skip token-type classification panel "
+                         "(Jupiter tags + CoinGecko categories; "
+                         "context only, never feeds the verdict)")
     ap.add_argument("--locker-delay", type=float, default=1.0,
                     help="min seconds between locker RPC calls")
     ap.add_argument("--memo-dir", default=None,
@@ -199,6 +204,14 @@ def main(argv: list[str] | None = None) -> int:
             locker=locker_data, sell_quote=sell_quote,
             ticker_matches=ticker_matches)
         entry = verdict.to_dict()
+        # Token-type classification runs AFTER the verdict and
+        # never feeds it (hard rule,
+        # token-type-research-2026-12-05.md).
+        if not args.no_token_type:
+            entry["token_type"] = classify_entry_inputs(
+                info=info, jupiter=jup_data,
+                cg_categories=client.coin_categories(addr),
+                pool_created_at=attrs.get("pool_created_at"))
         backend = "coingecko" if client.use_coingecko else "geckoterminal"
         entry.update({
             "pool_name": attrs.get("name"),
@@ -256,6 +269,10 @@ def main(argv: list[str] | None = None) -> int:
                                if trades_data is not None else "unavailable"),
                 "holders": (holders_data.source
                             if holders_data is not None else "unavailable"),
+                "token_type": ("jupiter-tags+coingecko-categories"
+                               if not args.no_token_type
+                               and jup_data is not None
+                               else "unavailable"),
             },
         })
         if curve_data is not None:

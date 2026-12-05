@@ -231,6 +231,15 @@
   .chart-box .chart-note { font-size: 12px; color: var(--muted); }
   #priceChart { width: 100%; height: 300px; margin-top: 8px; }
   .chart-empty { padding: 28px 6px; text-align: center; color: var(--muted); font-size: 14px; }
+  .type-box { margin-top: 20px; background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .type-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .type-title { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--muted); }
+  .type-label { font-size: 17px; font-weight: 600; margin-top: 8px; }
+  .type-reason { font-size: 13.5px; color: var(--muted); margin-top: 4px; max-width: 62ch; }
+  .type-signals { margin: 10px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+  .type-signals .pts { font-family: var(--mono); }
+  .type-signals .src { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: var(--ls-label); }
+  .type-note { font-size: 12.5px; color: var(--muted); margin-top: 10px; max-width: 62ch; }
   .holders-box { margin-top: 20px; background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
   .holders-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
   .holders-title { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--muted); }
@@ -921,6 +930,25 @@ function renderVerdict(data) {
       "<p class='holders-help'>" + esc(holdersData.note || "Holder list unavailable.") + "</p></div>";
   }
 
+  const tt = e.token_type || null;
+  let typeHtml = "";
+  if (tt && tt.label) {
+    const sigItems = (tt.signals || []).map((s) =>
+      "<li>" + esc(s.signal) +
+      (typeof s.points === "number" && s.points ? " <span class='pts'>(+" + s.points + ")</span>" : "") +
+      " <span class='src'>[" + esc(s.source || "unknown source") + "]</span></li>"
+    ).join("");
+    typeHtml =
+      "<div class='type-box'><div class='type-head'><span class='type-title'>Token type</span>" +
+      "<span class='holders-note'>context only, never part of the verdict</span></div>" +
+      "<div class='type-label'>" + esc(tt.label) + "</div>" +
+      (tt.reason ? "<p class='type-reason'>" + esc(tt.reason) + "</p>" : "") +
+      (sigItems ? "<ul class='type-signals'>" + sigItems + "</ul>"
+                : "<p class='type-reason'>No type signals fired from the fetched sources.</p>") +
+      "<p class='type-note'>" + esc(tt.note || "Token type is not a safety signal.") +
+      (tt.explainer ? " " + esc(tt.explainer) : "") + "</p></div>";
+  }
+
   $("checkResult").innerHTML =
     "<div class='verdict-card'>" +
       "<div class='verdict-head'>" +
@@ -937,6 +965,7 @@ function renderVerdict(data) {
       "<div class='chart-box'><div class='chart-head'><span class='chart-title'>Price, hourly</span>" +
       "<span class='chart-note' id='chartNote'>Loading chart...</span></div>" +
       "<div id='priceChart'></div></div>" +
+      typeHtml +
       holdersHtml +
       "<table class='rules-table'><thead><tr><th>Rule</th><th>Status</th><th>Detail</th><th>Source</th></tr></thead><tbody>" + rulesRows + "</tbody></table>" +
       (data.proof_hash ? "<div class='proof-row'><span class='pk'>Proof hash</span>" +

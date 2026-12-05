@@ -22,6 +22,14 @@ def _label(entry: dict) -> str:
     return entry.get("symbol") or entry.get("pool_name") or str(entry.get("token") or "?")[:8]
 
 
+def _type_word(entry: dict) -> str:
+    """One-word token type next to the symbol (context, not risk)."""
+    tt = entry.get("token_type")
+    if isinstance(tt, dict) and tt.get("short"):
+        return str(tt["short"])
+    return ""
+
+
 def _first_reason(entry: dict, statuses: tuple[str, ...]) -> str:
     """First matching reason, in the priority order given by `statuses`.
 
@@ -76,14 +84,19 @@ def build_brief(results: list[dict], now: datetime | None = None,
     ]
     if survivors:
         for r in survivors:
-            md.append(f"- **{_label(r)}** [{r.get('verdict')}]: "
+            tw = _type_word(r)
+            md.append(f"- **{_label(r)}** [{r.get('verdict')}"
+                      + (f" · {tw}" if tw else "") + "]: "
                       f"{_first_reason(r, ('warn', 'unknown', 'pass'))}")
     else:
         md.append("- none")
     md += ["", "## Dropped (fail)", ""]
     if failures:
         for r in failures:
-            md.append(f"- **{_label(r)}**: {_first_reason(r, ('fail',))}")
+            tw = _type_word(r)
+            md.append(f"- **{_label(r)}**"
+                      + (f" [{tw}]" if tw else "")
+                      + f": {_first_reason(r, ('fail',))}")
     else:
         md.append("- none")
     md += ["", f"_{ATTRIBUTION}. Generated {stamp}._", ""]
@@ -98,14 +111,19 @@ def build_brief(results: list[dict], now: datetime | None = None,
     ]
     if survivors:
         for r in survivors:
-            txt.append(f"- {_label(r)} [{r.get('verdict')}]: "
+            tw = _type_word(r)
+            txt.append(f"- {_label(r)} [{r.get('verdict')}"
+                       + (f" · {tw}" if tw else "") + "]: "
                        f"{_first_reason(r, ('warn', 'unknown', 'pass'))}")
     else:
         txt.append("- none")
     txt += ["", "Dropped:"]
     if failures:
         for r in failures:
-            txt.append(f"- {_label(r)}: {_first_reason(r, ('fail',))}")
+            tw = _type_word(r)
+            txt.append(f"- {_label(r)}"
+                       + (f" [{tw}]" if tw else "")
+                       + f": {_first_reason(r, ('fail',))}")
     else:
         txt.append("- none")
     txt += ["", f"{ATTRIBUTION}. {stamp}.", ""]

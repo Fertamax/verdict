@@ -12,6 +12,8 @@ list with one token object carrying, among others:
   devBalancePercentage and the Disabled booleans)
 - `launchpad` (e.g. "pump.fun") and `graduatedPool` /
   `graduatedAt` for launchpad tokens
+- `tags`: Jupiter category tags ("meme", "defi", "stable",
+  "community", "unknown", ...); token-type panel only
 - `firstPool`, `holderCount`, `liquidity`, `totalSupply`
 
 Mappings used by rules (only as fallbacks, always labeled):
@@ -84,6 +86,11 @@ class JupiterToken:
     # feeds liquidity_ratio so multi-pool majors are not judged
     # on one pool alone).
     total_liquidity_usd: float | None = None
+    # Jupiter's own category tags (e.g. "meme", "defi", "stable",
+    # "community", "unknown"). Parsed for the token-type panel
+    # only (tailscout.token_type); tags are Jupiter's judgment,
+    # never a risk-rule input.
+    tags: list | None = None
     source: str = "jupiter-tokens"
 
     def to_dict(self) -> dict:
@@ -102,6 +109,7 @@ class JupiterToken:
             "is_verified": self.is_verified,
             "organic_score": self.organic_score,
             "total_liquidity_usd": self.total_liquidity_usd,
+            "tags": self.tags,
         }
 
 
@@ -166,6 +174,8 @@ def parse_token(mint: str, payload) -> JupiterToken | None:
                      if isinstance(token.get("isVerified"), bool) else None),
         organic_score=_f(token.get("organicScore")),
         total_liquidity_usd=_f(token.get("liquidity")),
+        tags=([str(t) for t in token["tags"] if isinstance(t, str) and t]
+              if isinstance(token.get("tags"), list) else None),
     )
 
 

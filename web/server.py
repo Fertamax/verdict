@@ -55,6 +55,7 @@ from tailscout.mint_client import MintClient  # noqa: E402
 from tailscout.pumpfun_client import PumpFunClient  # noqa: E402
 from tailscout.rugcheck_client import RugCheckClient  # noqa: E402
 from tailscout.rules import evaluate  # noqa: E402
+from tailscout.token_type import classify_entry_inputs  # noqa: E402
 from tailscout.trades_client import TradesClient  # noqa: E402
 
 DB_PATH = WEB_DIR / "verdict.db"
@@ -238,15 +239,23 @@ def db_history(limit: int = 25) -> list[dict]:
     with _db_lock, sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
-            "SELECT mint, symbol, verdict, score_summary, memo_md, source, "
-            "checked_at FROM checks ORDER BY checked_at DESC, id DESC "
-            "LIMIT ?",
+            "SELECT mint, symbol, verdict, score_summary, memo_md, "
+            "entry_json, source, checked_at FROM checks "
+            "ORDER BY checked_at DESC, id DESC LIMIT ?",
             (limit,),
         ).fetchall()
     out = []
     for r in rows:
         d = dict(r)
         d["proof_hash"] = _memo_proof_hash(d.pop("memo_md", "") or "")
+        # Token-type label stored with the check (entry_json).
+        try:
+            stored = json.loads(d.pop("entry_json", "") or "{}")
+        except json.JSONDecodeError:
+            stored = {}
+        tt = stored.get("token_type") if isinstance(stored, dict) else None
+        d["token_type"] = (tt.get("short") if isinstance(tt, dict)
+                           else None)
         out.append(d)
     return out
 
@@ -325,6 +334,12 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
         locker=locker_data, sell_quote=sell_quote,
         ticker_matches=ticker_matches)
     entry = verdict.to_dict()
+    # Token-type classification runs AFTER the verdict and never
+    # feeds it (hard rule, token-type-research-2026-12-05.md).
+    entry["token_type"] = classify_entry_inputs(
+        info=info, jupiter=jup_data,
+        cg_categories=_client.coin_categories(addr),
+        pool_created_at=attrs.get("pool_created_at"))
     entry["token"] = addr
     backend = "coingecko" if _client.use_coingecko else "geckoterminal"
     entry.update({
@@ -382,6 +397,8 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
                            if trades_data is not None else "unavailable"),
             "holders": (holders_data.source
                         if holders_data is not None else "unavailable"),
+            "token_type": ("jupiter-tags+coingecko-categories"
+                           if jup_data is not None else "unavailable"),
         },
     })
     if curve_data is not None:

@@ -97,6 +97,21 @@ def _get_json(url: str, headers: dict | None = None, timeout: int = 20,
     raise last_err or RuntimeError("request failed")
 
 
+def parse_categories(payload) -> list[str] | None:
+    """Normalize a CoinGecko coin payload's categories (pure).
+
+    Returns the list of category names, or None when the payload
+    carries no usable categories list. An empty list stays an
+    empty list (listed coin, no categories published).
+    """
+    if not isinstance(payload, dict):
+        return None
+    cats = payload.get("categories")
+    if not isinstance(cats, list):
+        return None
+    return [str(c) for c in cats if isinstance(c, str) and c]
+
+
 class TailScoutClient:
     """Pools + token info. Uses CoinGecko when a key is set, else GT public."""
 
@@ -106,6 +121,8 @@ class TailScoutClient:
         self.plan = (plan or os.environ.get("COINGECKO_PLAN", "demo")).lower()
         self.min_interval = min_interval
         self._last_call = 0.0
+        self._categories_cache: dict[str, list[str] | None] = {}
+        self.categories_error: str | None = None
 
     @property
     def use_coingecko(self) -> bool:
@@ -184,3 +201,41 @@ class TailScoutClient:
             path += f"&{extra}"
         data = self._cg(path)
         return data.get("data", [])
+
+    def coin_categories(self, address: str,
+                        platform: str = "solana") -> list[str] | None:
+        """CoinGecko listing categories for one contract (token-type only).
+
+        GET /coins/{platform}/contract/{address}. Works keyless on
+        the public API (verified live 2026-12-05: listed coins
+        return 200 with categories; unlisted contracts return
+        404). With a key configured the keyed base is used.
+        Returns the category list, or None when the coin is not
+        listed or the call fails; the failure is recorded in
+        `categories_error`, never raised, so the token-type panel
+        can say the signal is absent instead of guessing.
+        Cached per mint for the life of the client.
+        """
+        if address in self._categories_cache:
+            return self._categories_cache[address]
+        path = f"/coins/{platform}/contract/{address}"
+        result: list[str] | None = None
+        try:
+            if self.use_coingecko:
+                data = self._cg(path)
+            else:
+                self._throttle()
+                data = _get_json(f"{CG_DEMO_BASE}{path}", retries=2)
+            result = parse_categories(data)
+            if result is None:
+                self.categories_error = (
+                    "CoinGecko payload carried no categories list")
+        except ApiError as e:
+            self.categories_error = (
+                f"CoinGecko categories unavailable (HTTP {e.status})")
+        except (urllib.error.URLError, TimeoutError, OSError,
+                ValueError) as e:
+            self.categories_error = (
+                f"CoinGecko categories unavailable ({type(e).__name__})")
+        self._categories_cache[address] = result
+        return result

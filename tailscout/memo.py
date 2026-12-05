@@ -272,6 +272,43 @@ def _holders_lines(entry: dict, sources: dict) -> list[str]:
     return lines
 
 
+def _token_type_lines(entry: dict) -> list[str]:
+    """Token-type context section (never feeds the verdict)."""
+    lines = ["## Token type", ""]
+    tt = entry.get("token_type")
+    if not isinstance(tt, dict) or not tt.get("label"):
+        lines += [
+            "Token type unavailable (not computed for this check).",
+            "",
+        ]
+        return lines
+    lines += [
+        f"**{tt.get('label')}**",
+        "",
+        str(tt.get("reason") or ""),
+        "",
+    ]
+    signals = tt.get("signals") or []
+    if signals:
+        lines.append("Signals (transparent points, PROPOSAL weights):")
+        lines.append("")
+        for s in signals:
+            pts = s.get("points")
+            pts_txt = f" (+{pts})" if isinstance(pts, int) and pts else ""
+            lines.append(
+                f"- {s.get('signal', '')}{pts_txt} "
+                f"[{s.get('source', 'unknown source')}]")
+        lines.append("")
+    else:
+        lines += ["No type signals fired from the fetched sources.", ""]
+    lines += [
+        str(tt.get("note") or "Token type is not a safety signal."),
+        str(tt.get("explainer") or ""),
+        "",
+    ]
+    return lines
+
+
 def render_memo(entry: dict, now: datetime | None = None) -> str:
     """Markdown memo for one scout verdict entry."""
     now = now or datetime.now(timezone.utc)
@@ -397,6 +434,7 @@ def render_memo(entry: dict, now: datetime | None = None) -> str:
         "",
     ]
     lines += _holders_lines(entry, sources)
+    lines += _token_type_lines(entry)
     lines += [
         "## Rule results",
         "",
