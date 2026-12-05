@@ -21,6 +21,8 @@ from pathlib import Path
 from .brief import write_brief
 from .coingecko_client import ApiError, TailScoutClient
 from .creator_client import CreatorClient
+from .dexscreener_client import DexScreenerClient
+from .jupiter_client import JupiterClient
 from .launch_client import LaunchClient
 from .memo import memo_filename, render_memo
 from .mint_client import MintClient
@@ -74,6 +76,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-launch", action="store_true",
                     help="skip launch-bundle / dev-sold checks "
                          "(pumpdata launch record + payer balance RPC)")
+    ap.add_argument("--no-dexscreener", action="store_true",
+                    help="skip DexScreener per-side reserve fallback "
+                         "(single_sided_pool)")
+    ap.add_argument("--no-jupiter", action="store_true",
+                    help="skip Jupiter tokens audit fallbacks "
+                         "(authority / dev holding / dev mints / "
+                         "launchpad provenance)")
     ap.add_argument("--memo-dir", default=None,
                     help="write one markdown memo per evaluated token here")
     ap.add_argument("--brief", action="store_true",
@@ -97,6 +106,8 @@ def main(argv: list[str] | None = None) -> int:
     launch_client = None if args.no_launch else LaunchClient(
         min_interval=args.creator_delay,
         rpc_min_interval=args.creator_delay)
+    dexscreener_client = None if args.no_dexscreener else DexScreenerClient()
+    jupiter_client = None if args.no_jupiter else JupiterClient()
     fetch = client.new_pools if args.source == "new" else client.trending_pools
     try:
         pools = fetch(network=args.network)
@@ -137,10 +148,15 @@ def main(argv: list[str] | None = None) -> int:
                        if creator_client is not None else None)
             launch_data = launch_client.get(addr, payload=payload)
         dex_id = _dex_id(pool)
+        ds_data = (dexscreener_client.get(addr, attrs.get("address"))
+                   if dexscreener_client is not None else None)
+        jup_data = (jupiter_client.get(addr)
+                    if jupiter_client is not None else None)
         verdict = evaluate(
             attrs, info, rugcheck=rc_data, mint=mint_data,
             curve_stage=(curve_data.stage if curve_data is not None else None),
-            dex_id=dex_id, creator=creator_data, launch=launch_data)
+            dex_id=dex_id, creator=creator_data, launch=launch_data,
+            dexscreener=ds_data, jupiter=jup_data)
         entry = verdict.to_dict()
         backend = "coingecko" if client.use_coingecko else "geckoterminal"
         entry.update({
@@ -175,7 +191,11 @@ def main(argv: list[str] | None = None) -> int:
                              if rc_data is not None else "unavailable"),
                 "wash": backend,
                 "single_sided": ("rugcheck-markets"
-                                 if rc_data is not None else "unavailable"),
+                                 if rc_data is not None
+                                 and attrs.get("address")
+                                 in (rc_data.market_pubkeys or [])
+                                 else "dexscreener-pair"
+                                 if ds_data is not None else "unavailable"),
                 "lock_permissions": ("rugcheck-lockers"
                                      if rc_data is not None else "unavailable"),
                 "provenance": ("solana-rpc-pumpfun"
@@ -211,6 +231,14 @@ def main(argv: list[str] | None = None) -> int:
             entry["launch"] = launch_data.to_dict()
         elif launch_client is not None and launch_client.last_error:
             entry["launch_error"] = launch_client.last_error
+        if ds_data is not None:
+            entry["dexscreener"] = ds_data.to_dict()
+        elif dexscreener_client is not None and dexscreener_client.last_error:
+            entry["dexscreener_error"] = dexscreener_client.last_error
+        if jup_data is not None:
+            entry["jupiter"] = jup_data.to_dict()
+        elif jupiter_client is not None and jupiter_client.last_error:
+            entry["jupiter_error"] = jupiter_client.last_error
         if info_error:
             entry["info_error"] = info_error
         results.append(entry)

@@ -88,7 +88,7 @@ def _get_json(url: str, headers: dict | None = None, timeout: int = 20,
                 last_err = ApiError(e.code, body)
                 continue
             raise ApiError(e.code, body) from None
-        except (urllib.error.URLError, TimeoutError) as e:
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
             last_err = e
             if attempt < retries - 1:
                 time.sleep(2 * (attempt + 1))

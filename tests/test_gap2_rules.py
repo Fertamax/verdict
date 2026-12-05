@@ -236,7 +236,7 @@ class TestLockPermissions(unittest.TestCase):
         v = evaluate(pool(), info(), now=NOW, rugcheck=data,
                      mint=mint_dict())
         self.assertEqual(statuses(v)["lp_lock_permissions"], WARN)
-        self.assertIn("not exposed", reasons(v)["lp_lock_permissions"])
+        self.assertIn("not published", reasons(v)["lp_lock_permissions"])
 
     def test_spread_lockers_unknown_permissions(self):
         rep = cliff_report({
@@ -252,7 +252,7 @@ class TestLockPermissions(unittest.TestCase):
         v = evaluate(pool(), info(), now=NOW, rugcheck=data,
                      mint=mint_dict())
         self.assertEqual(statuses(v)["lp_lock_permissions"], UNKNOWN)
-        self.assertIn("unverifiable", reasons(v)["lp_lock_permissions"])
+        self.assertIn("cannot be verified", reasons(v)["lp_lock_permissions"])
 
     def test_burned_passes(self):
         v = evaluate(pool(), info(), now=NOW, rugcheck=rc_dict(),

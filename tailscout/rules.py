@@ -97,6 +97,16 @@ account reads), bundle/dev-sold for non-pump.fun launches (no free
 launch record; pumpdata groups buys by first-10s window, not exact
 slot, accepted as a labeled proxy).
 
+UNKNOWN-reduction round (2026-12-05, unknown-analysis-2026-12-05.md):
+labeled fallbacks added where a second free source publishes the
+field: Jupiter tokens audit (authority booleans, devBalancePercentage,
+topHoldersPercentage, devMints for non-pump.fun creator history,
+launchpad graduation for provenance), RugCheck creatorBalance /
+token supply (dev_holding), DexScreener pair reserves
+(single_sided_pool when RugCheck markets miss the pool). UNKNOWN
+reasons now distinguish "not applicable to this token type" from
+"checked, the source does not publish this".
+
 Creator history (round 3, risk-references-round2 §2):
 - creator_history: prior pump.fun launches of the PAYING wallet
   (tailscout.creator_client; pumpdata.fun /free/launch point-in-time
@@ -314,7 +324,7 @@ def _mf(mint, key: str):
 def evaluate(pool: dict, info: dict, now: datetime | None = None,
              rugcheck=None, mint=None, curve_stage: str | None = None,
              dex_id: str | None = None, creator=None,
-             launch=None) -> Verdict:
+             launch=None, dexscreener=None, jupiter=None) -> Verdict:
     """Apply all rules.
 
     `pool` = pool attributes, `info` = token/info attributes,
@@ -335,7 +345,14 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     `launch` = LaunchData (or dict with is_pumpfun_launch / settling /
     bundle_buyers_first_10s / bundle_supply_share_pct /
     launching_hold_now_pct / dev_initial_share_pct / dev_current_pct /
-    source / note) or None when launch data was not fetched.
+    source / note) or None when launch data was not fetched,
+    `dexscreener` = DexScreenerPool (or dict with base_usd / quote_usd
+    for the evaluated pool) or None; fallback per-side reserves for
+    single_sided_pool when RugCheck markets miss the pool,
+    `jupiter` = JupiterToken (or dict with mint_authority_disabled /
+    freeze_authority_disabled / top_holders_pct / dev_balance_pct /
+    dev_mints / launchpad / graduated_pool) or None; labeled
+    fallbacks only, never overrides a primary source.
     """
     now = now or datetime.now(timezone.utc)
     token = info.get("address") or pool.get("address") or "?"
@@ -345,12 +362,19 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     for key, label in (("mint_authority", "mint authority"),
                        ("freeze_authority", "freeze authority")):
         revoked = _authority_revoked(info.get(key)) if key in info else None
+        src = ""
+        if revoked is None:
+            # Jupiter audit fallback (verified live 2026-12-05).
+            jup = _rc(jupiter, f"{key}_disabled")
+            if isinstance(jup, bool):
+                revoked = jup
+                src = " (Jupiter audit)"
         if revoked is True:
-            v.results.append(RuleResult(key, PASS, f"{label} revoked"))
+            v.results.append(RuleResult(key, PASS, f"{label} revoked{src}"))
         elif revoked is False:
-            v.results.append(RuleResult(key, FAIL, f"{label} ACTIVE (dev can {'print tokens' if key == 'mint_authority' else 'freeze wallets'})"))
+            v.results.append(RuleResult(key, FAIL, f"{label} ACTIVE (dev can {'print tokens' if key == 'mint_authority' else 'freeze wallets'}){src}"))
         else:
-            v.results.append(RuleResult(key, UNKNOWN, f"{label} field missing"))
+            v.results.append(RuleResult(key, UNKNOWN, f"{label} field missing in GT token info and Jupiter audit"))
 
     # 3. Top-10 holder concentration (solcheck: <=15 pass, 15-30 warn, >30 fail)
     # Prefer RugCheck ex-pool figure; fall back to GT upper bound.
@@ -371,7 +395,15 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
         else:
             v.results.append(RuleResult("top10_holders", PASS, f"{both} (<=15%)"))
     elif gt_top10 is None:
-        v.results.append(RuleResult("top10_holders", UNKNOWN, "holder distribution missing"))
+        jup_top10 = _f(_rc(jupiter, "top_holders_pct"))
+        if jup_top10 is None:
+            v.results.append(RuleResult("top10_holders", UNKNOWN, "holder distribution missing (GT, RugCheck and Jupiter publish none)"))
+        elif jup_top10 > 30:
+            v.results.append(RuleResult("top10_holders", FAIL, f"top-10 holders {jup_top10:.1f}% (>30%; Jupiter audit, may include pools)"))
+        elif jup_top10 > 15:
+            v.results.append(RuleResult("top10_holders", WARN, f"top-10 holders {jup_top10:.1f}% (15-30%; Jupiter audit, may include pools)"))
+        else:
+            v.results.append(RuleResult("top10_holders", PASS, f"top-10 holders {jup_top10:.1f}% (<=15%; Jupiter audit, may include pools)"))
     elif gt_top10 > 30:
         v.results.append(RuleResult("top10_holders", FAIL, f"top-10 holders {gt_top10:.1f}% (>30%; GT figure may include pools)"))
     elif gt_top10 > 15:
@@ -381,14 +413,24 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
 
     # 4. Developer holding (solcheck: <=3 pass, 3-10 warn, >10 fail)
     dev = _f(info.get("developer_holding_percentage"))
+    dev_src = ""
     if dev is None:
-        v.results.append(RuleResult("dev_holding", UNKNOWN, "developer holding missing"))
+        # RugCheck creatorBalance / token supply (verified live
+        # 2026-12-05 against Jupiter audit on BONK, exact match),
+        # then Jupiter audit devBalancePercentage.
+        dev = _f(_rc(rugcheck, "creator_balance_pct"))
+        dev_src = " (RugCheck creator balance)"
+    if dev is None:
+        dev = _f(_rc(jupiter, "dev_balance_pct"))
+        dev_src = " (Jupiter audit)"
+    if dev is None:
+        v.results.append(RuleResult("dev_holding", UNKNOWN, "developer holding not published (GT, RugCheck and Jupiter publish none)"))
     elif dev > 10:
-        v.results.append(RuleResult("dev_holding", FAIL, f"dev holds {dev:.1f}% (>10%)"))
+        v.results.append(RuleResult("dev_holding", FAIL, f"dev holds {dev:.1f}% (>10%){dev_src}"))
     elif dev > 3:
-        v.results.append(RuleResult("dev_holding", WARN, f"dev holds {dev:.1f}% (3-10%)"))
+        v.results.append(RuleResult("dev_holding", WARN, f"dev holds {dev:.1f}% (3-10%){dev_src}"))
     else:
-        v.results.append(RuleResult("dev_holding", PASS, f"dev holds {dev:.1f}% (<=3%)"))
+        v.results.append(RuleResult("dev_holding", PASS, f"dev holds {dev:.1f}% (<=3%){dev_src}"))
 
     # 5. Liquidity floor (solcheck yellow < $10k post-migration; Elysium floor $1k)
     reserve = _f(pool.get("reserve_in_usd"))
@@ -437,10 +479,18 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
         lp = _f(info.get("lp_locked_percentage"))
         lp_source = "token info"
     if lp is None:
-        v.results.append(RuleResult(
-            "lp_locked", UNKNOWN,
-            "LP lock % unavailable (not in GT public info; RugCheck fetch "
-            "failed, no markets, or field absent)"))
+        markets_n = _rc(rugcheck, "markets_count")
+        if rugcheck is not None and markets_n == 0:
+            lp_reason = ("LP lock % not published: RugCheck lists no "
+                         "markets for this token and GT has no LP-lock "
+                         "field (checked, source publishes none)")
+        elif rugcheck is None:
+            lp_reason = ("LP lock % unavailable (RugCheck fetch failed; "
+                         "GT has no LP-lock field)")
+        else:
+            lp_reason = ("LP lock % unavailable (RugCheck markets carry "
+                         "no LP-lock figure; GT has no LP-lock field)")
+        v.results.append(RuleResult("lp_locked", UNKNOWN, lp_reason))
     elif lp < 50:
         v.results.append(RuleResult("lp_locked", FAIL, f"LP locked {lp:.1f}% (<50%; {lp_source})"))
     elif lp < 90:
@@ -632,10 +682,11 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     single = _rc(rugcheck, "single_sided_pools") or []
     near = _rc(rugcheck, "near_single_sided_pools") or []
     market_pubkeys = _rc(rugcheck, "market_pubkeys") or []
-    if rugcheck is None or not pool_addr:
+    if (rugcheck is None or not pool_addr) and dexscreener is None:
         v.results.append(RuleResult(
             "single_sided_pool", UNKNOWN,
-            "per-side pool reserves unavailable (RugCheck markets missing)"))
+            "per-side pool reserves unavailable (RugCheck markets "
+            "missing, no DexScreener pair)"))
     elif pool_addr in single:
         v.results.append(RuleResult(
             "single_sided_pool", FAIL,
@@ -650,11 +701,31 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
         v.results.append(RuleResult(
             "single_sided_pool", PASS,
             "both pool sides hold reserves (RugCheck markets)"))
+    elif (_f(_rc(dexscreener, "base_usd")) is not None
+          and _f(_rc(dexscreener, "quote_usd")) is not None):
+        # DexScreener fallback (verified live 2026-12-05): exact
+        # pair match by pool address. Only an exactly-zero side
+        # FAILs here; CLMM pools can sit near-zero on one side by
+        # design, so the near-zero test stays RugCheck-only.
+        ds_base = _f(_rc(dexscreener, "base_usd"))
+        ds_quote = _f(_rc(dexscreener, "quote_usd"))
+        if ds_base == 0 or ds_quote == 0:
+            v.results.append(RuleResult(
+                "single_sided_pool", FAIL,
+                "evaluated pool holds no reserve on one side "
+                f"(base ${ds_base:,.0f} / quote ${ds_quote:,.0f}; "
+                "DexScreener pair reserves)"))
+        else:
+            v.results.append(RuleResult(
+                "single_sided_pool", PASS,
+                f"both pool sides hold reserves (base ${ds_base:,.0f} / "
+                f"quote ${ds_quote:,.0f}; DexScreener pair reserves, "
+                "RugCheck markets do not cover this pool)"))
     else:
         v.results.append(RuleResult(
             "single_sided_pool", UNKNOWN,
-            "evaluated pool not in RugCheck markets, side reserves "
-            "unverifiable"))
+            "evaluated pool not in RugCheck markets and no matching "
+            "DexScreener pair, side reserves unverifiable"))
 
     # Shared burned-cover test (mirrors lp_lock_quality PASS logic):
     # burned LP has no lock permissions and no pull provenance risk.
@@ -676,20 +747,22 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
             v.results.append(RuleResult(
                 "lp_lock_permissions", WARN,
                 f"{cliff:.0f}% of locked USD unlocks on a single date "
-                f"(cliff, >50% PROPOSAL line); cancel/recipient-change "
-                f"permissions not exposed by RugCheck, unverifiable "
-                f"(locker types: {types_txt})"))
+                f"(cliff, >50% PROPOSAL line); checked RugCheck lockers: "
+                f"cancel/recipient-change permissions are not published "
+                f"by the source (locker types: {types_txt})"))
         else:
             cliff_txt = f"{cliff:.0f}%" if cliff is not None else "unknown"
             v.results.append(RuleResult(
                 "lp_lock_permissions", UNKNOWN,
-                f"lock cancel/recipient-change permissions not exposed by "
-                f"RugCheck, unverifiable (locker types: {types_txt}; "
-                f"cliff share {cliff_txt})"))
+                f"checked RugCheck lockers (types: {types_txt}; cliff "
+                f"share {cliff_txt}): cancel/recipient-change "
+                f"permissions are not published by the source, so this "
+                f"cannot be verified from public data"))
     else:
         v.results.append(RuleResult(
             "lp_lock_permissions", UNKNOWN,
-            "no locker data, lock permissions unverifiable"))
+            "no locker data published for this token, lock permissions "
+            "unverifiable"))
 
     # 16. Pool provenance (round 2): launchpad graduation vs manual.
     if curve_stage == "graduated":
@@ -701,6 +774,11 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
         v.results.append(RuleResult(
             "pool_provenance", PASS,
             f"LP burned {burned:.1f}% (graduation-equivalent; RugCheck)"))
+    elif _rc(jupiter, "launchpad") and _rc(jupiter, "graduated_pool"):
+        v.results.append(RuleResult(
+            "pool_provenance", PASS,
+            f"launchpad graduation ({_rc(jupiter, 'launchpad')}; "
+            "Jupiter token record)"))
     elif curve_stage == "on_curve":
         v.results.append(RuleResult(
             "pool_provenance", UNKNOWN,
@@ -788,11 +866,39 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
             f"payer {payer_short} has a prior confirmed rug "
             f"({creator_src})"))
     elif prior is None:
-        note = _rc(creator, "note")
-        v.results.append(RuleResult(
-            "creator_history", UNKNOWN,
-            f"creator history unavailable (payer {payer_short}; "
-            f"{creator_src}{'; ' + note if note else ''})"))
+        dev_mints = _rc(jupiter, "dev_mints")
+        dev_mints = (int(dev_mints) if isinstance(dev_mints, (int, float))
+                     and not isinstance(dev_mints, bool) else None)
+        if dev_mints is not None:
+            # Jupiter audit fallback for non-pump.fun tokens:
+            # devMints counts tokens minted by the dev wallet, NOT
+            # pump.fun launches. Same bands as a PROPOSAL
+            # extrapolation, labeled so the metric is never
+            # confused with the pump.fun launch count.
+            jup_label = (f"dev wallet has minted {dev_mints} tokens "
+                         "(Jupiter audit devMints; not a pump.fun "
+                         "launch count, bands are a PROPOSAL "
+                         "extrapolation)")
+            if dev_mints >= 20:
+                v.results.append(RuleResult(
+                    "creator_history", FAIL,
+                    f"{jup_label} (>=20 serial-launcher band)"))
+            elif dev_mints >= 6:
+                v.results.append(RuleResult(
+                    "creator_history", WARN,
+                    f"{jup_label} (6-19 repeat-launcher band)"))
+            else:
+                v.results.append(RuleResult(
+                    "creator_history", PASS,
+                    f"{jup_label} (0-5 band)"))
+        else:
+            note = _rc(creator, "note")
+            v.results.append(RuleResult(
+                "creator_history", UNKNOWN,
+                f"not applicable or unavailable: no pump.fun launch "
+                f"record for this token and no Jupiter dev-mint count "
+                f"(payer {payer_short}; {creator_src}"
+                f"{'; ' + note if note else ''})"))
     elif prior >= 20:
         v.results.append(RuleResult(
             "creator_history", FAIL,
@@ -826,8 +932,10 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
         if is_launch is not True:
             v.results.append(RuleResult(
                 rule_name, UNKNOWN,
-                "no pump.fun launch record for this mint "
-                f"({launch_src}{'; ' + launch_note if launch_note else ''})"))
+                "not applicable: this token has no pump.fun launch "
+                "record, and launch-bundle checks only apply to "
+                f"pump.fun launches ({launch_src}"
+                f"{'; ' + launch_note if launch_note else ''})"))
             return False
         if settling:
             v.results.append(RuleResult(

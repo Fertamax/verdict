@@ -352,7 +352,7 @@ class CreatorClient:
                 if e.code == 404:
                     return {"_http_status": 404}
                 return None
-            except (urllib.error.URLError, TimeoutError, ValueError) as e:
+            except (urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
                 self.last_error = f"pumpdata {type(e).__name__}: {e}"
                 if attempt < self.retries - 1:
                     time.sleep(2 * (attempt + 1))
@@ -380,7 +380,7 @@ class CreatorClient:
                     time.sleep(10 * (attempt + 1))
                     continue
                 return None
-            except (urllib.error.URLError, TimeoutError, ValueError) as e:
+            except (urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
                 self.last_error = f"RPC {type(e).__name__}: {e}"
                 if attempt < self.retries - 1:
                     time.sleep(2 * (attempt + 1))

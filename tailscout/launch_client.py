@@ -226,7 +226,7 @@ class LaunchClient:
                 if e.code in (402, 429):
                     self.pumpdata_exhausted = True
                 return None
-            except (urllib.error.URLError, TimeoutError, ValueError) as e:
+            except (urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
                 self.last_error = f"pumpdata {type(e).__name__}: {e}"
                 if attempt < self.retries - 1:
                     time.sleep(2 * (attempt + 1))
@@ -252,7 +252,7 @@ class LaunchClient:
                     time.sleep(10 * (attempt + 1))
                     continue
                 return None
-            except (urllib.error.URLError, TimeoutError, ValueError) as e:
+            except (urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
                 self.last_error = f"RPC {type(e).__name__}: {e}"
                 if attempt < self.retries - 1:
                     time.sleep(2 * (attempt + 1))

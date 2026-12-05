@@ -304,7 +304,7 @@ class PumpFunClient:
                     time.sleep(min(wait, 60))
                     continue
                 return None
-            except (urllib.error.URLError, TimeoutError, ValueError) as e:
+            except (urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
                 self.last_error = f"{type(e).__name__}: {e}"
                 if attempt < self.retries - 1:
                     time.sleep(2 * (attempt + 1))

@@ -97,6 +97,15 @@ class RugCheckData:
     creator: str | None = None
     creator_tokens_count: int | None = None
     creator_tokens_rugged: bool | None = None
+    # Creator wallet balance as % of supply (creatorBalance /
+    # token.supply, both raw units). Cross-verified 2026-12-05
+    # against Jupiter audit devBalancePercentage on BONK (exact
+    # match). Feeds dev_holding when GT lacks the field.
+    creator_balance_pct: float | None = None
+    # Number of markets RugCheck lists for the token. 0 means the
+    # source publishes no market data for this token (e.g. PYUSD,
+    # verified live 2026-12-05), distinct from a fetch failure.
+    markets_count: int = 0
     rugged: bool | None = None  # this token, per RugCheck
     source: str = "rugcheck"
 
@@ -134,6 +143,7 @@ class RugCheckData:
             "creator": self.creator,
             "creator_tokens_count": self.creator_tokens_count,
             "creator_tokens_rugged": self.creator_tokens_rugged,
+            "creator_balance_pct": self.creator_balance_pct,
             "rugged": self.rugged,
         }
 
@@ -381,6 +391,11 @@ def parse_report(report: dict, now_ts: float | None = None) -> RugCheckData:
             ct_rugged = rugged_any
     rugged_raw = report.get("rugged")
     rugged = bool(rugged_raw) if isinstance(rugged_raw, bool) else None
+    creator_balance = _f(report.get("creatorBalance"))
+    creator_balance_pct = (
+        creator_balance / supply * 100.0
+        if creator_balance is not None and supply is not None and supply > 0
+        else None)
 
     excl = excluded_accounts(report)
     kept = [h for h in holders
@@ -425,6 +440,8 @@ def parse_report(report: dict, now_ts: float | None = None) -> RugCheckData:
         creator=creator,
         creator_tokens_count=ct_count,
         creator_tokens_rugged=ct_rugged,
+        creator_balance_pct=creator_balance_pct,
+        markets_count=len(report.get("markets") or []),
         rugged=rugged,
     )
 
@@ -465,7 +482,7 @@ class RugCheckClient:
                     time.sleep(min(wait, 60))
                     continue
                 return None  # 400/404/429-exhausted: token unknown or limited
-            except (urllib.error.URLError, TimeoutError, ValueError) as e:
+            except (urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
                 self.last_error = f"{type(e).__name__}: {e}"
                 if attempt < self.retries - 1:
                     time.sleep(2 * (attempt + 1))
