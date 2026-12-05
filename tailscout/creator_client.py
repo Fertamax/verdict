@@ -51,8 +51,10 @@ Data paths, in order (all verified live 2026-12-04):
     Past the free allowance the API answers 429 (5-min window) or
     402 (day), the client stops calling and returns None.
 
-(c) Solana RPC fallback (only when /free/launch 404s, i.e. a coin
-    seconds old that the live recorder has not seen, or fails):
+(c) Solana RPC fallback (when /free/launch 404s, i.e. a coin
+    seconds old that the live recorder has not seen, fails, or the
+    token launched on a non-pump.fun launchpad per Jupiter and
+    pumpdata answered token_only; 2026-12-05):
     getSignaturesForAddress on the mint (paginated, capped) to the
     oldest signature, then getTransaction (jsonParsed,
     maxSupportedTransactionVersion=1, v1 transactions error with 0,
@@ -71,6 +73,7 @@ cache file (--creator-cache) so repeat runs do not burn the free
 
 from __future__ import annotations
 
+import http.client
 import json
 import time
 import urllib.error
@@ -78,7 +81,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from .pumpfun_client import RPC_URL, USER_AGENT
+from .pumpfun_client import (RPC_URL, USER_AGENT, is_other_launchpad)
 
 PUMPDATA_BASE = "https://pumpdata.fun"
 
@@ -164,13 +167,20 @@ def parse_pumpdata_launch(mint: str, payload: dict) -> CreatorData:
 
 
 def parse_pumpdata_deployer(mint: str, payload: dict,
-                            payer: str) -> CreatorData:
+                            payer: str,
+                            count_this_token: bool = True) -> CreatorData:
     """Normalize a pumpdata /free/deployer payload for a known payer.
 
     Total launches = record.launches + record.launches_after_build
     (the tables build plus the live recorder since). Prior = total-1
     (this coin is one of them). A 0 total means the wallet has no
     recorded launch yet, reported unknown, not a fabricated 0 prior.
+
+    With count_this_token=False (this token launched on a different
+    launchpad, payer resolved via RPC), prior = total: the count is
+    the payer's pump.fun launch history, and this token is not one
+    of them. A 0 total stays unknown then too, so the weaker Jupiter
+    devMints signal still gets its say in the rule.
     """
     out = CreatorData(mint=mint, payer_wallet=payer,
                       source="pumpdata-deployer")
@@ -183,7 +193,8 @@ def parse_pumpdata_deployer(mint: str, payload: dict,
     out.total_launches = base + after
     out.prior_graduations = _i(record.get("graduations"))
     if out.total_launches >= 1:
-        out.prior_launches = out.total_launches - 1
+        out.prior_launches = (out.total_launches - 1
+                              if count_this_token else out.total_launches)
     else:
         out.note = ("payer has no recorded pump.fun launch yet "
                     "(recorder may lag a seconds-old coin)")
@@ -398,7 +409,10 @@ class CreatorClient:
                 req = urllib.request.Request(
                     self.rpc_url, data=payload, method="POST",
                     headers={"Content-Type": "application/json",
-                             "User-Agent": USER_AGENT})
+                             "User-Agent": USER_AGENT,
+                             # Some egress proxies truncate keep-alive
+                             # responses (IncompleteRead, 2026-12-05).
+                             "Connection": "close"})
                 with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                     body = json.loads(resp.read().decode("utf-8"))
             except urllib.error.HTTPError as e:
@@ -407,7 +421,10 @@ class CreatorClient:
                     time.sleep(10 * (attempt + 1))
                     continue
                 return None
-            except (urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
+            except (urllib.error.URLError, TimeoutError, ValueError,
+                    OSError, http.client.HTTPException) as e:
+                # http.client.HTTPException covers IncompleteRead on
+                # large responses (observed live 2026-12-05).
                 self.last_error = f"RPC {type(e).__name__}: {e}"
                 if attempt < self.retries - 1:
                     time.sleep(2 * (attempt + 1))
@@ -517,16 +534,21 @@ class CreatorClient:
         self.get(mint)
         return self._launch_payloads.get(mint)
 
-    def get(self, mint: str, rugcheck=None) -> CreatorData | None:
+    def get(self, mint: str, rugcheck=None,
+            launchpad: str | None = None) -> CreatorData | None:
         """CreatorData for a mint (cached), or None on total failure.
 
         A returned CreatorData with prior_launches=None is a real
         "unknown" answer (e.g. not a pump.fun launch), the rule
-        reports UNKNOWN for it, never a silent pass.
+        reports UNKNOWN for it, never a silent pass. `launchpad` is
+        the Jupiter launchpad slug: for a non-pump.fun launchpad the
+        RPC payer fallback also runs (pumpdata token_only answers
+        used to short-circuit it), and the count is the payer's
+        pump.fun launch history, labeled as such.
         """
         if mint in self._mint_cache:
             return self._mint_cache[mint]
-        result = self._resolve(mint, rugcheck)
+        result = self._resolve(mint, rugcheck, launchpad)
         self._mint_cache[mint] = result
         if result is not None:
             self._save_cache_file()
@@ -548,7 +570,8 @@ class CreatorClient:
             data.prior_rug_source = rc.prior_rug_source
         return data
 
-    def _resolve(self, mint: str, rugcheck) -> CreatorData | None:
+    def _resolve(self, mint: str, rugcheck,
+                 launchpad: str | None = None) -> CreatorData | None:
         # (a) RugCheck creator fields.
         rc = self._rugcheck_creator(mint, rugcheck)
         creator_wallet = rc.creator_wallet if rc is not None else None
@@ -557,17 +580,31 @@ class CreatorClient:
 
         # (b) pumpdata /free/launch, payer-keyed point-in-time record.
         payload = self._pumpdata_get(f"/free/launch/{mint}")
+        token_only_data = None
         if payload is not None and payload.get("_http_status") != 404:
             # Stash for launch_client (rules 19-20) so the bundle
             # fields reuse this single pumpdata call.
             self._launch_payloads[mint] = payload
             data = parse_pumpdata_launch(mint, payload)
             data.creator_wallet = creator_wallet
-            return self._merge_rug_flag(data, rc)
+            if data.payer_wallet is not None \
+                    or not is_other_launchpad(launchpad):
+                return self._merge_rug_flag(data, rc)
+            # Non-pump.fun launchpad: pumpdata has no deployer record
+            # (coverage token_only). Fall through to the RPC payer
+            # fallback instead of returning unknown sight unseen
+            # (2026-12-05 launchpad coverage round).
+            token_only_data = data
 
-        # (c) RPC payer fallback (launch 404 = not seen yet, or failed).
+        # (c) RPC payer fallback (launch 404 = not seen yet, failed,
+        # or a non-pump.fun launchpad with no pumpdata record).
         payer, note = self._resolve_payer_rpc(mint)
         if payer is None:
+            if token_only_data is not None:
+                token_only_data.note = (
+                    f"{token_only_data.note}; RPC payer unresolved: "
+                    f"{note}")
+                return self._merge_rug_flag(token_only_data, rc)
             if payload is not None and payload.get("_http_status") == 404:
                 return self._merge_rug_flag(CreatorData(
                     mint=mint, creator_wallet=creator_wallet,
@@ -592,11 +629,19 @@ class CreatorClient:
             self._merge_rug_flag(data, rc)
             self._payer_cache[payer] = data
             return data
-        data = parse_pumpdata_deployer(mint, dep, payer)
+        # This token is a pump.fun launch only when pumpdata had a
+        # deployer record for it; on the token_only fallthrough the
+        # count is the payer's pump.fun history without this token.
+        data = parse_pumpdata_deployer(
+            mint, dep, payer,
+            count_this_token=token_only_data is None)
+        data.source = "solana-rpc-payer+pumpdata-deployer"
         data.creator_wallet = creator_wallet
-        if note:
-            data.note = (f"{data.note}; " if data.note else "") + \
-                f"payer from creation tx ({note})"
+        extra = f"payer from creation tx ({note})"
+        if token_only_data is not None:
+            extra += (f"; this token launched on {launchpad}, count "
+                      "is the payer's pump.fun launch history")
+        data.note = (f"{data.note}; " if data.note else "") + extra
         self._merge_rug_flag(data, rc)
         self._payer_cache[payer] = data
         return data

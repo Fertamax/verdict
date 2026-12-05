@@ -294,12 +294,17 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
     rc_data = _rugcheck.get(addr)
     curve_data = _pumpfun.get(addr)
     mint_data = _mint_client.get(addr)
-    creator_data = _creator_client.get(addr, rugcheck=rc_data)
+    # Jupiter first: its launchpad slug tells the creator and
+    # launch clients whether non-pump.fun coverage applies.
+    jup_data = _jupiter.get(addr)
+    launchpad_slug = jup_data.launchpad if jup_data is not None else None
+    creator_data = _creator_client.get(addr, rugcheck=rc_data,
+                                       launchpad=launchpad_slug)
     launch_data = _launch_client.get(
-        addr, payload=_creator_client.launch_payload(addr))
+        addr, payload=_creator_client.launch_payload(addr),
+        launchpad=launchpad_slug)
     dex_id = _dex_id(pool)
     ds_data = _dexscreener.get(addr, attrs.get("address"))
-    jup_data = _jupiter.get(addr)
     decimals = info.get("decimals")
     amount = (10 ** int(decimals)
               if isinstance(decimals, (int, float))

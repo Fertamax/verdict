@@ -10,7 +10,9 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from tailscout.launch_client import (
-    LaunchData, parse_launch_payload, parse_token_accounts)
+    LaunchData, aggregate_launch_window, parse_launch_payload,
+    parse_multiple_accounts, parse_token_accounts,
+    parse_tx_token_deltas)
 from tailscout.memo import render_memo
 from tailscout.rules import FAIL, PASS, UNKNOWN, WARN, evaluate
 
@@ -272,6 +274,151 @@ class TestMemoLaunch(unittest.TestCase):
         self.assertIn("Launch bundle still held", md)
         self.assertIn("0.0% still held", md)
         self.assertIn("pumpdata.fun (launch record) + Solana RPC", md)
+
+
+CURVE = "CurveVault1111111111111111111111111111111111"
+BUYER = "BuyerWallet111111111111111111111111111111111"
+
+
+def creation_tx(**over):
+    """Creation tx: payer mints 1B; 800M to curve, 200M retained."""
+    base = {
+        "slot": 100, "blockTime": 1_700_000_000,
+        "meta": {"err": None, "preTokenBalances": [],
+                 "postTokenBalances": [
+                     {"accountIndex": 1, "mint": MINT, "owner": CURVE,
+                      "uiTokenAmount": {"uiAmount": 800_000_000.0}},
+                     {"accountIndex": 2, "mint": MINT, "owner": PAYER,
+                      "uiTokenAmount": {"uiAmount": 200_000_000.0}}]},
+        "transaction": {"message": {"accountKeys": [
+            {"pubkey": PAYER, "signer": True},
+            {"pubkey": "CurveAcct1111111111111111111111111111111111",
+             "signer": False},
+            {"pubkey": "PayerAcct1111111111111111111111111111111111",
+             "signer": False}]}},
+    }
+    base.update(over)
+    return base
+
+
+def buy_tx(owner=BUYER, amount=50_000_000.0):
+    return {
+        "slot": 101, "blockTime": 1_700_000_005,
+        "meta": {"err": None,
+                 "preTokenBalances": [
+                     {"accountIndex": 1, "mint": MINT, "owner": CURVE,
+                      "uiTokenAmount": {"uiAmount": 800_000_000.0}}],
+                 "postTokenBalances": [
+                     {"accountIndex": 1, "mint": MINT, "owner": CURVE,
+                      "uiTokenAmount": {"uiAmount": 800_000_000.0 - amount}},
+                     {"accountIndex": 2, "mint": MINT, "owner": owner,
+                      "uiTokenAmount": {"uiAmount": amount}}]},
+        "transaction": {"message": {"accountKeys": [
+            {"pubkey": owner, "signer": True},
+            {"pubkey": "CurveAcct1111111111111111111111111111111111",
+             "signer": False},
+            {"pubkey": "BuyerAcct1111111111111111111111111111111111",
+             "signer": False}]}},
+    }
+
+
+class TestRpcWindowParsers(unittest.TestCase):
+    def test_parse_creation_deltas(self):
+        parsed = parse_tx_token_deltas(creation_tx(), MINT)
+        self.assertEqual(parsed["payer"], PAYER)
+        self.assertEqual(parsed["deltas"][CURVE], 800_000_000.0)
+        self.assertEqual(parsed["deltas"][PAYER], 200_000_000.0)
+        self.assertEqual(parsed["token_accounts"][PAYER],
+                         ["PayerAcct1111111111111111111111111111111111"])
+
+    def test_failed_tx_rejected(self):
+        tx = creation_tx()
+        tx["meta"]["err"] = {"InstructionError": [0, "Custom"]}
+        self.assertIsNone(parse_tx_token_deltas(tx, MINT))
+
+    def test_aggregate_excludes_curve_and_counts_dev(self):
+        creation = parse_tx_token_deltas(creation_tx(), MINT)
+        window = [parse_tx_token_deltas(buy_tx(), MINT)]
+        agg = aggregate_launch_window(creation, window, 1_000_000_000.0)
+        self.assertEqual(agg["curve_account_excluded"], CURVE)
+        self.assertEqual(agg["bundle_buyers_first_10s"], 2)
+        self.assertAlmostEqual(agg["dev_initial_share_pct"], 20.0)
+        self.assertAlmostEqual(agg["bundle_supply_share_pct"], 25.0)
+        self.assertEqual(agg["bundle_top_buyer"], PAYER)
+        self.assertIn("BuyerAcct1111111111111111111111111111111111",
+                      agg["buyer_token_accounts"][BUYER])
+
+    def test_aggregate_without_supply_keeps_shares_none(self):
+        creation = parse_tx_token_deltas(creation_tx(), MINT)
+        agg = aggregate_launch_window(creation, [], None)
+        self.assertNotIn("dev_initial_share_pct", agg)
+        # Without supply the curve vault cannot be identified by
+        # share, so nothing is excluded (conservative).
+        self.assertIsNone(agg["curve_account_excluded"])
+        self.assertEqual(agg["bundle_buyers_first_10s"], 2)
+
+    def test_parse_multiple_accounts_positional(self):
+        result = {"value": [
+            {"data": {"parsed": {"info": {"tokenAmount":
+                                          {"uiAmount": 12.5}}}}},
+            None,
+            {"data": {"parsed": {"info": {"tokenAmount":
+                                          {"uiAmountString": "3"}}}}}]}
+        out = parse_multiple_accounts(result, ["A", "B", "C"])
+        self.assertEqual(out, {"A": 12.5, "C": 3.0})
+
+    def test_parse_multiple_accounts_all_closed_is_empty(self):
+        # Closed token accounts come back as null values; the
+        # client treats an answered RPC with no balances as a
+        # real 0 held, not as unavailable.
+        out = parse_multiple_accounts({"value": [None, None]},
+                                      ["A", "B"])
+        self.assertEqual(out, {})
+
+
+class TestRpcWindowRules(unittest.TestCase):
+    def rpc_launch(self, **over):
+        base = LaunchData(
+            mint=MINT, payer_wallet=PAYER, is_pumpfun_launch=False,
+            launchpad="letsbonk.fun", launch_record_kind="rpc-window",
+            bundle_buyers_first_10s=2, bundle_supply_share_pct=25.0,
+            launching_hold_now_pct=25.0, dev_initial_share_pct=20.0,
+            dev_current_pct=0.0, source="solana-rpc-launch-window")
+        for k, v in over.items():
+            setattr(base, k, v)
+        return base
+
+    def test_rpc_window_record_passes_gate_and_fails_dev_exit(self):
+        v = evaluate(pool(), info(), now=NOW, launch=self.rpc_launch())
+        st, reason = status(v, "dev_already_sold")
+        self.assertEqual(st, FAIL)
+        self.assertIn("received 20.0% in the launch window", reason)
+        self.assertIn("solana-rpc-launch-window", reason)
+
+    def test_rpc_window_bundle_concentrated_fails(self):
+        v = evaluate(pool(), info(), now=NOW, launch=self.rpc_launch())
+        st, _reason = status(v, "bundle_still_held")
+        self.assertEqual(st, FAIL)
+
+    def test_uncovered_launchpad_wording_names_it(self):
+        data = LaunchData(mint=MINT, launchpad="met-dbc",
+                          source="solana-rpc-launch-window",
+                          note="RPC launch-window reconstruction "
+                               "unavailable: signature history "
+                               "exceeds the 3000-signature cap")
+        v = evaluate(pool(), info(), now=NOW, launch=data)
+        st, reason = status(v, "dev_already_sold")
+        self.assertEqual(st, UNKNOWN)
+        self.assertTrue(reason.startswith("not applicable"))
+        self.assertIn("launchpad met-dbc is not covered", reason)
+
+    def test_no_launchpad_keeps_generic_wording(self):
+        data = LaunchData(mint=MINT, source="pumpdata-launch",
+                          note="not a pump.fun launch")
+        v = evaluate(pool(), info(), now=NOW, launch=data)
+        st, reason = status(v, "bundle_still_held")
+        self.assertEqual(st, UNKNOWN)
+        self.assertIn("no pump.fun launch record", reason)
 
 
 if __name__ == "__main__":

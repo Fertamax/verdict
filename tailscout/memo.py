@@ -84,6 +84,10 @@ _SOURCE_LABEL = {
     "pumpdata-launch+solana-rpc-balance":
         "pumpdata.fun (launch record) + Solana RPC (payer balance)",
     "pumpdata-deployer": "pumpdata.fun (deployer record)",
+    "solana-rpc-payer+pumpdata-deployer":
+        "Solana RPC (creation-tx payer) + pumpdata.fun (deployer record)",
+    "solana-rpc-launch-window":
+        "Solana RPC (launch window rebuilt from creation tx)",
     "geckoterminal-trades": "GeckoTerminal (sampled trades)",
     "rugcheck-creator": "RugCheck (creator field)",
     "solana-rpc": "Solana RPC (largest accounts)",
@@ -296,11 +300,19 @@ def render_memo(entry: dict, now: datetime | None = None) -> str:
     launch = entry.get("launch") or {}
     dev_initial = _f(launch.get("dev_initial_share_pct"))
     dev_current = _f(launch.get("dev_current_pct"))
+    # RPC-reconstructed windows measure net received (buy or
+    # retained allocation), not a recorded buy.
+    if launch.get("launch_record_kind") == "rpc-window":
+        dev_got_txt = (f"received {dev_initial:.1f}% in the launch "
+                       f"window" if dev_initial is not None else "")
+    else:
+        dev_got_txt = (f"bought {dev_initial:.1f}% at launch"
+                       if dev_initial is not None else "")
     if dev_initial is not None and dev_current is not None:
-        dev_sold_txt = (f"bought {dev_initial:.1f}% at launch, "
+        dev_sold_txt = (f"{dev_got_txt}, "
                         f"holds {dev_current:.2f}% now")
     elif dev_initial is not None:
-        dev_sold_txt = f"bought {dev_initial:.1f}% at launch, current unknown"
+        dev_sold_txt = f"{dev_got_txt}, current unknown"
     else:
         dev_sold_txt = "unknown"
     hold_now = _f(launch.get("launching_hold_now_pct"))

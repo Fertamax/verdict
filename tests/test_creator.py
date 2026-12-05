@@ -129,6 +129,68 @@ class TestPumpdataDeployerParse(unittest.TestCase):
         d = parse_pumpdata_deployer(MINT, {}, PAYER)
         self.assertIsNone(d.prior_launches)
 
+    def test_other_launchpad_counts_total_not_total_minus_one(self):
+        # This token launched elsewhere: the payer's pump.fun
+        # history is the full total, this token is not one of them.
+        payload = {"address": PAYER, "record": {
+            "launches": 41, "launches_after_build": 15,
+            "graduations": 2}}
+        d = parse_pumpdata_deployer(MINT, payload, PAYER,
+                                    count_this_token=False)
+        self.assertEqual(d.total_launches, 56)
+        self.assertEqual(d.prior_launches, 56)
+
+    def test_other_launchpad_zero_total_stays_unknown(self):
+        payload = {"address": PAYER, "record": {
+            "launches": 0, "launches_after_build": 0}}
+        d = parse_pumpdata_deployer(MINT, payload, PAYER,
+                                    count_this_token=False)
+        self.assertIsNone(d.prior_launches)
+
+
+class TestNonPumpfunFallthrough(unittest.TestCase):
+    """token_only pumpdata answers must reach the RPC payer path
+    when Jupiter names a non-pump.fun launchpad (2026-12-05)."""
+
+    def make_client(self, payer_result, deployer_payload):
+        client = CreatorClient()
+        client._rugcheck_creator = lambda mint, rc: None
+
+        def fake_pumpdata(path):
+            if path.startswith("/free/launch/"):
+                return {"mint": MINT, "coverage": "token_only"}
+            return deployer_payload
+        client._pumpdata_get = fake_pumpdata
+        client._resolve_payer_rpc = lambda mint: payer_result
+        return client
+
+    def test_fallthrough_counts_payer_pumpfun_history(self):
+        client = self.make_client(
+            (PAYER, "mint signed its creation tx"),
+            {"address": PAYER, "record": {"launches": 25,
+                                          "launches_after_build": 0}})
+        d = client.get(MINT, launchpad="letsbonk.fun")
+        self.assertEqual(d.payer_wallet, PAYER)
+        self.assertEqual(d.prior_launches, 25)
+        self.assertEqual(d.source, "solana-rpc-payer+pumpdata-deployer")
+        self.assertIn("launched on letsbonk.fun", d.note)
+
+    def test_no_launchpad_hint_keeps_token_only_unknown(self):
+        client = self.make_client(
+            (PAYER, "mint signed its creation tx"),
+            {"address": PAYER, "record": {"launches": 25}})
+        d = client.get(MINT)
+        self.assertIsNone(d.payer_wallet)
+        self.assertIsNone(d.prior_launches)
+        self.assertIn("token_only", d.note)
+
+    def test_unresolved_payer_keeps_unknown_with_note(self):
+        client = self.make_client((None, "signature history exceeds cap"),
+                                  None)
+        d = client.get(MINT, launchpad="met-dbc")
+        self.assertIsNone(d.prior_launches)
+        self.assertIn("RPC payer unresolved", d.note)
+
 
 # ----------------------------------------------------------------------
 # RugCheck creator parsing

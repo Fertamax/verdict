@@ -156,18 +156,23 @@ def main(argv: list[str] | None = None) -> int:
         rc_data = rugcheck.get(addr) if rugcheck is not None else None
         curve_data = pumpfun.get(addr) if pumpfun is not None else None
         mint_data = mint_client.get(addr) if mint_client is not None else None
-        creator_data = (creator_client.get(addr, rugcheck=rc_data)
+        # Jupiter first: its launchpad slug tells the creator and
+        # launch clients whether non-pump.fun coverage applies.
+        jup_data = (jupiter_client.get(addr)
+                    if jupiter_client is not None else None)
+        launchpad_slug = jup_data.launchpad if jup_data is not None else None
+        creator_data = (creator_client.get(addr, rugcheck=rc_data,
+                                           launchpad=launchpad_slug)
                         if creator_client is not None else None)
         launch_data = None
         if launch_client is not None:
             payload = (creator_client.launch_payload(addr)
                        if creator_client is not None else None)
-            launch_data = launch_client.get(addr, payload=payload)
+            launch_data = launch_client.get(addr, payload=payload,
+                                            launchpad=launchpad_slug)
         dex_id = _dex_id(pool)
         ds_data = (dexscreener_client.get(addr, attrs.get("address"))
                    if dexscreener_client is not None else None)
-        jup_data = (jupiter_client.get(addr)
-                    if jupiter_client is not None else None)
         sell_quote = None
         ticker_matches = None
         if jupiter_client is not None:

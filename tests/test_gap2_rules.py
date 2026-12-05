@@ -301,6 +301,33 @@ class TestPoolProvenance(unittest.TestCase):
         v = self.ev(rc_dict(burned_pct=0.0, lp_locked_pct=95.0), None)
         self.assertEqual(statuses(v)["pool_provenance"], UNKNOWN)
 
+    def test_other_launchpad_low_lock_warns_named(self):
+        v = evaluate(pool(), info(), now=NOW,
+                     rugcheck=rc_dict(burned_pct=0.0, lp_locked_pct=22.0),
+                     mint=mint_dict(), curve_stage="not_pumpfun",
+                     dex_id="raydium",
+                     jupiter={"launchpad": "letsbonk.fun"})
+        self.assertEqual(statuses(v)["pool_provenance"], WARN)
+        self.assertIn("letsbonk.fun launch",
+                      reasons(v)["pool_provenance"])
+
+    def test_other_launchpad_high_lock_unknown_named(self):
+        v = evaluate(pool(), info(), now=NOW,
+                     rugcheck=rc_dict(burned_pct=0.0, lp_locked_pct=95.0),
+                     mint=mint_dict(), curve_stage="not_pumpfun",
+                     jupiter={"launchpad": "raydium-launchlab"})
+        self.assertEqual(statuses(v)["pool_provenance"], UNKNOWN)
+        self.assertIn("launched on raydium-launchlab",
+                      reasons(v)["pool_provenance"])
+
+    def test_other_launchpad_graduated_passes(self):
+        v = evaluate(pool(), info(), now=NOW,
+                     rugcheck=rc_dict(burned_pct=0.0, lp_locked_pct=22.0),
+                     mint=mint_dict(), curve_stage="not_pumpfun",
+                     jupiter={"launchpad": "met-dbc",
+                              "graduated_pool": "Pool111"})
+        self.assertEqual(statuses(v)["pool_provenance"], PASS)
+
 
 # ----------------------------------------------------------------------
 # token2022_latent_authority

@@ -131,3 +131,30 @@ was updated for the sell_route change
 (`test_no_route_fails_with_reserve`). Validation distributions
 (backtest sets + fresh trenches sample under the new code) are
 recorded in `sample_output/a2_validation_2026-12-05/`.
+
+## Addendum: launchpad coverage round (2026-12-05, later)
+
+Launch rules 18-20 extended beyond pump.fun (see
+`launchpad-coverage-2026-12-05.md`): Jupiter launchpad
+identification in pool_provenance, RPC payer fallthrough in
+creator_history for non-pump.fun launchpads, and RPC
+launch-window reconstruction for dev_already_sold and
+bundle_still_held, with precise per-launchpad unknown wording.
+
+Whitebox after the change: 359 tests pass (22 new: RPC window
+parsers and aggregation, gate acceptance and wording, deployer
+count semantics for other launchpads, fallthrough wiring,
+provenance branches). Live verification on named tokens
+(local server, 2026-12-05): met-dbc "bro" reconstructed
+(dev received 3.6% in window, holds 6.9%, PASS; bundle 5 buyers
+3.6% to 6.9%, PASS); met-dbc FREEZE reconstructed in the first
+run (dev received 20.0%, now 0.12%, FAIL) with bundle unknown
+on a balances read that has since been fixed (answered RPC with
+closed accounts now reads as 0 held); letsbonk "moon" and
+LaunchLab FLOAT honestly unknown (signature history beyond the
+cap or truncated RPC responses, launchpad named in the reason);
+BONK control unchanged (no launchpad identified, generic
+wording). Public RPC responses through this network truncate
+intermittently (IncompleteRead on roughly 22 KB signature pages;
+curl succeeds where urllib truncates), so reconstruction is
+best-effort and reports unknown rather than guessing.

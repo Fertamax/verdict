@@ -115,9 +115,12 @@ Gap-closing round 2 (risk-references-round2-2026-12-04.md):
   is the mint freeze authority, already covered by freeze_authority.
 Still uncovered (honest gaps): lock permissions for locker
 programs other than Jupiter Lock / Streamflow / Raydium (no
-parser; reported unverifiable), bundle/dev-sold for
-non-pump.fun launches (no free launch record; pumpdata groups buys
-by first-10s window, not exact slot, accepted as a labeled proxy).
+parser; reported unverifiable), bundle/dev-sold for launches
+whose signature history exceeds the RPC reconstruction cap or
+with no identified launchpad (pumpdata covers pump.fun; other
+launchpads use RPC launch-window reconstruction, first-10s
+window, not exact slot, accepted as a labeled proxy;
+launchpad-coverage-2026-12-05.md).
 Per-wallet wash churn was in this list until the 2026-12-05 spike
 found the keyless GeckoTerminal trades endpoint (see wash_churn
 above); it is a sampled signal, not a full-history wash audit.
@@ -356,7 +359,9 @@ RULE_NOTES = {
         "This checks where the trading pool came from. Pools created "
         "by a launchpad graduation follow fixed rules, while "
         "hand-made pools are the usual vehicle for pulling the money "
-        "out."),
+        "out. Solana has many launchpads, not only pump.fun, so the "
+        "launchpad is identified from the Jupiter token record when "
+        "it names one."),
     "token2022_latent_authority": (
         "Some tokens ship with a dangerous feature switched off but "
         "with the switch still in the creator's hand. The feature "
@@ -367,23 +372,32 @@ RULE_NOTES = {
         "launch has created before. Serial launchers who churn out "
         "token after token rarely stick around for any of them. It "
         "also fails outright when RugCheck flags the creator wallet "
-        "for a history of rugged tokens. For tokens without a "
-        "launchpad record, a weaker mint-count signal is used and "
-        "it can only warn, because protocol deployers also mint "
-        "many tokens."),
+        "for a history of rugged tokens. For tokens launched on "
+        "other launchpads, the paying wallet is resolved from the "
+        "creation transaction and its pump.fun launch history is "
+        "counted and labeled as such. When no launch record exists "
+        "at all, a weaker mint-count signal is used and it can only "
+        "warn, because protocol deployers also mint many tokens."),
     "dev_already_sold": (
         "This compares what the creator bought at launch with what "
         "they hold now. If almost all of a large launch buy is "
         "gone, the creator has already taken their profit and left "
         "buyers holding the risk. Selling a small launch buy is "
-        "ordinary profit-taking, so small exits only warn."),
+        "ordinary profit-taking, so small exits only warn. For "
+        "launchpads other than pump.fun, the launch window is "
+        "rebuilt from the creation transaction on-chain, and the "
+        "creator figure is what they received in that window, "
+        "whether by buying or by keeping an allocation."),
     "bundle_still_held": (
         "At launch, a group of wallets often buys in the first "
         "seconds, sometimes coordinated by the creator. If a few "
         "wallets still hold a large share, they can sell together "
         "and crash the price. If many wallets still hold, that "
         "spread-out base can also keep a floor under the price, "
-        "so dispersed bundles warn instead of failing."),
+        "so dispersed bundles warn instead of failing. For "
+        "launchpads other than pump.fun, the first-seconds buyers "
+        "are rebuilt from the creation transaction and the "
+        "transactions right after it."),
     "token2022_extended_controls": (
         "Some tokens can hide balances, rescale the balance your "
         "wallet displays, or let the issuer close the token "
@@ -1253,6 +1267,36 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
             "pool origin to assess",
             "the token graduating from the bonding curve, after "
             "which the created pool can be checked"))
+    elif curve_stage == "not_pumpfun" and _rc(jupiter, "launchpad") \
+            and str(_rc(jupiter, "launchpad")).strip().lower() \
+            not in ("pump.fun", "pumpfun", "pump"):
+        # Non-pump.fun launchpad identified by Jupiter (2026-12-05
+        # launchpad coverage): provenance is the launchpad, but no
+        # graduation is recorded, so this never PASSes on the name
+        # alone; the LP figure decides warn vs unknown.
+        lp_name = _rc(jupiter, "launchpad")
+        if lp is not None and lp < 90:
+            v.results.append(RuleResult(
+                "pool_provenance", WARN,
+                f"{lp_name} launch (Jupiter token record), no "
+                f"graduation recorded and LP locked {lp:.1f}% "
+                f"(<90%), manual-pool risk (Dexsnipe: 68% of "
+                f"hand-opened pools fully withdrawn)"))
+        elif lp is not None:
+            v.results.append(_unknown(
+                "pool_provenance", "insufficient data",
+                f"the token launched on {lp_name} (Jupiter token "
+                f"record) and its LP is locked {lp:.1f}%, but no "
+                f"graduation from that launchpad is recorded",
+                "a graduation record for this token (Jupiter "
+                "graduatedPool) or an on-chain migration event"))
+        else:
+            v.results.append(_unknown(
+                "pool_provenance", "insufficient data",
+                f"the token launched on {lp_name} (Jupiter token "
+                f"record), but graduation and LP data are missing",
+                "a graduation record for this token (Jupiter "
+                "graduatedPool) or RugCheck LP figures"))
     elif curve_stage == "not_pumpfun" and lp is not None and lp < 90:
         v.results.append(RuleResult(
             "pool_provenance", WARN,
@@ -1408,15 +1452,19 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                     f"{jup_label} (0-5 band)"))
         else:
             note = _rc(creator, "note")
+            lp_name = _rc(jupiter, "launchpad")
+            lp_txt = (f" for launchpad {lp_name}"
+                      if lp_name else "")
             v.results.append(_unknown(
                 "creator_history", "not applicable",
-                f"this token has no pump.fun launch record and "
-                f"Jupiter publishes no dev-mint count for it, "
-                f"so the paying wallet's launch history cannot "
-                f"be counted (payer {payer_short}; {creator_src}"
+                f"no launch record{lp_txt} and Jupiter publishes "
+                f"no dev-mint count for this token, so the paying "
+                f"wallet's launch history cannot be counted "
+                f"(payer {payer_short}; {creator_src}"
                 f"{'; ' + note if note else ''})",
-                "a pump.fun launch record for this token, or a "
-                "Jupiter audit dev-mint count"))
+                "a launch record for this token (pumpdata for "
+                "pump.fun, RPC payer resolution for other "
+                "launchpads), or a Jupiter audit dev-mint count"))
     elif prior >= 20:
         v.results.append(RuleResult(
             "creator_history", FAIL,
@@ -1434,11 +1482,16 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
             f"{grads_txt} (0-5; {creator_src})"))
 
     # 19-20. Launch bundle + dev exit (round 3). Shared launch gate:
-    # no pump.fun launch record = honest UNKNOWN for both.
+    # no launch record = honest UNKNOWN for both. Records come from
+    # pumpdata (pump.fun) or RPC launch-window reconstruction
+    # (other launchpads identified by Jupiter, 2026-12-05).
     launch_src = _rc(launch, "source") or "launch record"
     is_launch = _rc(launch, "is_pumpfun_launch")
+    record_kind = _rc(launch, "launch_record_kind")
+    has_record = is_launch is True or record_kind == "rpc-window"
     settling = _rc(launch, "settling") is True
     launch_note = _rc(launch, "note")
+    launchpad_name = _rc(launch, "launchpad") or _rc(jupiter, "launchpad")
 
     def _launch_gate(rule_name: str) -> bool:
         """Append UNKNOWN and return False when launch data unusable."""
@@ -1449,19 +1502,37 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                 "with --no-launch or the launch client is "
                 "absent), so launch-window buying cannot be "
                 "assessed",
-                "a launch-record fetch from pumpdata for this "
-                "token"))
+                "a launch-record fetch for this token (pumpdata "
+                "for pump.fun, RPC launch-window reconstruction "
+                "for other launchpads)"))
             return False
-        if is_launch is not True:
+        if not has_record:
+            if launchpad_name and str(launchpad_name).strip().lower() \
+                    not in ("pump.fun", "pumpfun", "pump"):
+                detail = (
+                    f"launchpad {launchpad_name} is not covered "
+                    f"by a launch data source for this token "
+                    f"(pumpdata covers pump.fun launches; RPC "
+                    f"launch-window reconstruction was unavailable) "
+                    f"({launch_src}"
+                    f"{'; ' + launch_note if launch_note else ''})")
+                resolve = (
+                    "a successful RPC launch-window reconstruction "
+                    "(creation transaction within the signature "
+                    "cap), or a launch-data source for "
+                    f"{launchpad_name}")
+            else:
+                detail = (
+                    "this token has no pump.fun launch record, and "
+                    "no other launchpad is identified for it "
+                    f"({launch_src}"
+                    f"{'; ' + launch_note if launch_note else ''})")
+                resolve = (
+                    "a launchpad identification for this token "
+                    "(Jupiter token record) plus a launch-window "
+                    "record; the other rules still apply")
             v.results.append(_unknown(
-                rule_name, "not applicable",
-                "this token has no pump.fun launch record, and "
-                "launch-bundle checks only apply to pump.fun "
-                f"launches ({launch_src}"
-                f"{'; ' + launch_note if launch_note else ''})",
-                "nothing: tokens launched outside pump.fun have "
-                "no launch-bundle record; the other 27 rules "
-                "still apply"))
+                rule_name, "not applicable", detail, resolve))
             return False
         if settling:
             v.results.append(_unknown(
@@ -1471,7 +1542,7 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                 f"launch-window figures are not final yet "
                 f"({launch_src})",
                 "re-checking after the launch window settles, "
-                "when pumpdata reports final figures"))
+                "when the launch record reports final figures"))
             return False
         return True
 
@@ -1483,6 +1554,15 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     if _launch_gate("dev_already_sold"):
         initial = _f(_rc(launch, "dev_initial_share_pct"))
         current = _f(_rc(launch, "dev_current_pct"))
+        # On the RPC reconstruction path the initial figure is the
+        # payer's net received in the launch window (a buy or a
+        # retained creation allocation), not a recorded buy.
+        dev_initial_txt = (
+            f"dev received {initial:.1f}% in the launch window "
+            f"(buy or retained allocation)"
+            if record_kind == "rpc-window" and initial is not None
+            else f"dev bought {initial:.1f}% at launch"
+            if initial is not None else "")
         if initial is None:
             v.results.append(_unknown(
                 "dev_already_sold", "insufficient data",
@@ -1496,43 +1576,48 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
         elif current is None:
             v.results.append(_unknown(
                 "dev_already_sold", "source unavailable",
-                f"the dev bought {initial:.1f}% at launch, but "
+                f"the {dev_initial_txt}, but "
                 f"the paying wallet's current balance could "
                 f"not be read ({launch_src}), so how much was "
                 f"sold cannot be computed",
                 "a successful Solana RPC balance read for the "
                 "paying wallet"))
         elif initial <= 0:
+            zero_txt = ("dev received nothing in the launch window "
+                        "(0% net)"
+                        if record_kind == "rpc-window"
+                        else "dev made no launch buy "
+                             "(0% in bundle record)")
             v.results.append(RuleResult(
                 "dev_already_sold", PASS,
-                f"dev made no launch buy (0% in bundle record), "
-                f"currently holds {current:.1f}% ({launch_src})"))
+                f"{zero_txt}, currently holds {current:.1f}% "
+                f"({launch_src})"))
         else:
             gone = max(0.0, 1.0 - current / initial) * 100.0
             if gone >= 90 and initial >= 10:
                 v.results.append(RuleResult(
                     "dev_already_sold", FAIL,
-                    f"dev bought {initial:.1f}% at launch, now holds "
+                    f"{dev_initial_txt}, now holds "
                     f"{current:.2f}% ({gone:.0f}% sold or moved; "
                     f">=90% gone of a >=10% initial share, PROPOSAL "
                     f"size-gated near-full-exit line; {launch_src})"))
             elif gone >= 90:
                 v.results.append(RuleResult(
                     "dev_already_sold", WARN,
-                    f"dev bought {initial:.1f}% at launch, now holds "
+                    f"{dev_initial_txt}, now holds "
                     f"{current:.2f}% ({gone:.0f}% sold or moved; "
                     f"near-full exit but initial share under the 10% "
                     f"PROPOSAL size gate, capped at warn; {launch_src})"))
             elif gone >= 50:
                 v.results.append(RuleResult(
                     "dev_already_sold", WARN,
-                    f"dev bought {initial:.1f}% at launch, now holds "
+                    f"{dev_initial_txt}, now holds "
                     f"{current:.2f}% ({gone:.0f}% sold or moved; "
                     f">=50% PROPOSAL majority-exit line; {launch_src})"))
             else:
                 v.results.append(RuleResult(
                     "dev_already_sold", PASS,
-                    f"dev bought {initial:.1f}% at launch, still holds "
+                    f"{dev_initial_txt}, still holds "
                     f"{current:.2f}% ({gone:.0f}% sold or moved; "
                     f"{launch_src})"))
         dev_sold_status = v.results[-1].status
@@ -1564,7 +1649,8 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                 "so how much of the launch bundle is still "
                 "held cannot be computed",
                 "a launch record with the launching wallets' "
-                "current holding, from pumpdata"))
+                "current holding (pumpdata, or RPC balances for "
+                "the reconstructed launch window)"))
         elif hold_now >= 25 and concentrated:
             why = ("dev has exited" if dev_exited
                    else f"only {buyers_n} launch buyers")

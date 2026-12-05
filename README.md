@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 29-rule engine, with 337
+brief, and a web app all run on the same 29-rule engine, with 359
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 2026-12-15). Not submitted yet.
 
@@ -274,6 +274,24 @@ file. Keep it in `.env` or the environment only.
   count. Verified live: the RPC payer for a fresh pump.fun mint
   matched pumpdata's deployer exactly. Mints whose signature
   history exceeds the cap stay unresolved (UNKNOWN).
+  (d) Non-pump.fun launchpads (2026-12-05): when Jupiter's token
+  record names a launchpad other than pump.fun (letsbonk.fun,
+  raydium-launchlab, stonkfun, met-dbc, jup-studio, ...), path (c)
+  also runs after pumpdata's token_only answer. The count is then
+  the payer's pump.fun launch history (this token is not one of
+  them, so no minus one), labeled `solana-rpc-payer+pumpdata-
+  deployer`; a payer with zero recorded pump.fun launches stays
+  unknown so the Jupiter devMints fallback still speaks. Rules
+  19-20 get the same treatment: with no pumpdata record, the
+  launch window is reconstructed from RPC (creation transaction
+  plus transactions within 10 seconds, bounded at 3,000
+  signatures and 25 window transactions, curve/pool vault
+  excluded by share, current balances via one getMultipleAccounts
+  call), labeled `solana-rpc-launch-window`. The dev figure there
+  is net received in the window (buy or retained allocation), and
+  the rule wording says so. See
+  `launchpad-coverage-2026-12-05.md` for the launchpad-by-rule
+  matrix and live evidence.
 - Live evidence (2026-12-04 trending run): QI's payer (37 prior)
   and q/acc's payer (3,422 prior, 137 graduated) both differ from
   their RugCheck creator fields, creator-field rotation caught in
@@ -465,11 +483,11 @@ already fetched, and it is not fabricated.
 | 13 | wash_proxy | ≤50× | 50-200× | >200× | GeckoTerminal |
 | 14 | single_sided_pool | both sides hold reserves |, | one side 0, or <0.1% (PROPOSAL) | RugCheck (markets) |
 | 15 | lp_lock_permissions | burned (no permissions apply) | cliff >50% of locker USD on one date (PROPOSAL) |, (permissions not exposed → unknown) | RugCheck (lockers) |
-| 16 | pool_provenance | graduated, or LP burned | no graduation + LP locked <90% |, | Solana RPC (pump.fun BondingCurve) |
+| 16 | pool_provenance | graduated, or LP burned | no graduation + LP locked <90% (launchpad named when Jupiter identifies one) |, | Solana RPC (pump.fun BondingCurve) / Jupiter (launchpad record) |
 | 17 | token2022_latent_authority | classic SPL, or no live set-authority on benign extensions | hook null programId / fee 0 bps with live authority |, | Solana RPC (mint account) |
-| 18 | creator_history | payer 0-5 prior launches | payer 6-19 prior; Jupiter devMints fallback caps at warn (PROPOSAL) | payer 20+ prior on the launch-record path, or prior confirmed rug | pumpdata.fun (launch record) / Solana RPC |
-| 19 | dev_already_sold | dev holds most of launch buy | >=50% of launch buy sold or moved; near-full exit of a <10% initial share caps at warn (PROPOSAL) | >=90% gone of an initial share >=10% (PROPOSAL size gate) | pumpdata.fun (launch record) + Solana RPC (payer balance) |
-| 20 | bundle_still_held | launch buyers hold <10% | launch buyers hold >=10%; dispersed bundles (>=10 buyers) warn at any share (PROPOSAL) | >=25% held AND concentrated (<=5 buyers or dev exited) (PROPOSAL) | pumpdata.fun (launch record) |
+| 18 | creator_history | payer 0-5 prior launches | payer 6-19 prior; Jupiter devMints fallback caps at warn (PROPOSAL) | payer 20+ prior on the launch-record path, or prior confirmed rug | pumpdata.fun (launch record) / Solana RPC (payer from creation tx; non-pump.fun launchpads count the payer's pump.fun history) |
+| 19 | dev_already_sold | dev holds most of launch buy | >=50% of launch buy sold or moved; near-full exit of a <10% initial share caps at warn (PROPOSAL) | >=90% gone of an initial share >=10% (PROPOSAL size gate) | pumpdata.fun (launch record) + Solana RPC (payer balance); other launchpads: Solana RPC launch-window reconstruction |
+| 20 | bundle_still_held | launch buyers hold <10% | launch buyers hold >=10%; dispersed bundles (>=10 buyers) warn at any share (PROPOSAL) | >=25% held AND concentrated (<=5 buyers or dev exited) (PROPOSAL) | pumpdata.fun (launch record); other launchpads: Solana RPC launch-window reconstruction |
 | 21 | wash_churn (sampled) | rapid round trips ≤35% (PROPOSAL) | 35-65% (PROPOSAL) | >65% (PROPOSAL) | GeckoTerminal (sampled trades) |
 | 22 | token2022_extended_controls | classic SPL, or no extended controls | confidential transfers / scaled-UI or interest-bearing with live authority / mint close authority |, | Solana RPC (mint account) |
 | 23 | single_holder | ≤10% (PROPOSAL) | 10-25% (PROPOSAL) | >25% (PROPOSAL) | RugCheck (topHolders ex-pool) |
@@ -479,6 +497,29 @@ already fetched, and it is not fabricated.
 | 27 | social_presence | website/social link present | no links published (PROPOSAL, warn-only) |, | GeckoTerminal (token info) / DexScreener |
 | 28 | sell_route | Jupiter sell route exists (quote) |, | no route despite ≥$1k reserve, not on curve | Jupiter (swap quote) |
 | 29 | ticker_collision | no verified namesake, or this mint is the verified one | different verified mint shares the ticker |, | Jupiter (token search) |
+
+### Launchpad coverage (rules 16, 18, 19, 20)
+
+Solana has many launchpads, not only pump.fun. The launchpad is
+identified from the Jupiter token record (`launchpad` field:
+pump.fun, letsbonk.fun, raydium-launchlab, stonkfun, met-dbc,
+jup-studio, and others; DexScreener pair labels name the pool
+type, not the launchpad). Coverage per rule:
+
+| Launchpad | 16 pool_provenance | 18 creator_history | 19 dev_already_sold | 20 bundle_still_held |
+| --- | --- | --- | --- | --- |
+| pump.fun | BondingCurve complete flag / Jupiter graduation | pumpdata payer record | pumpdata launch record + RPC balance | pumpdata launch record |
+| Raydium LaunchLab (incl. LetsBonk, StonkFun) | Jupiter launchpad + graduatedPool; named when ungraduated | RPC payer from creation tx + payer's pump.fun history; Jupiter devMints fallback | RPC launch-window reconstruction | RPC launch-window reconstruction |
+| Meteora DBC (met-dbc; Moonshot/Believe-style launches) | same as LaunchLab | same as LaunchLab | same as LaunchLab | same as LaunchLab |
+| Jupiter Studio and other Jupiter-named launchpads | same as LaunchLab | same as LaunchLab | same as LaunchLab | same as LaunchLab |
+| No launchpad identified (direct Raydium/Orca launches, majors) | LP burn/lock only; origin unknown | Jupiter devMints fallback only | unknown (no launch record) | unknown (no launch record) |
+
+RPC launch-window reconstruction is bounded (3,000-signature
+scan cap, 25 window transactions, 25 balance accounts) and
+cached per mint. Tokens whose signature history exceeds the cap
+(most established tokens) report unknown with the reason named,
+never a guessed figure. Details and live evidence:
+`launchpad-coverage-2026-12-05.md`.
 
 ## Honest limits and roadmap
 
@@ -498,9 +539,16 @@ launch-window buyers took 43.06% at creation and hold 6.08% now.
 
 Still uncovered, in roadmap order:
 
-- Bundle and dev-exit data for non-pump.fun launches: no free
-  launch record exists, so rules 19-20 report unknown there.
-  Exact-slot (Jito bundle) grouping would need a slot-level trace.
+- Bundle and dev-exit data for launches whose signature history
+  exceeds the 3,000-signature reconstruction cap (most established
+  tokens) and for tokens with no identified launchpad: rules
+  19-20 report unknown there, with the launchpad and the reason
+  named. Exact-slot (Jito bundle) grouping would need a
+  slot-level trace; the reconstruction window is the creation
+  transaction plus 10 seconds, a labeled proxy. Public RPC
+  responses also truncate intermittently on some networks
+  (IncompleteRead), in which case reconstruction reports unknown
+  rather than retrying forever.
 - LP lock cancel and recipient-change permissions: RugCheck does
   not expose them; they need locker-program account reads.
 - Full-history wash audit: rule 21 (`wash_churn`) samples only the

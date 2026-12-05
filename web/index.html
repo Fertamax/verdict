@@ -437,7 +437,7 @@
             <thead><tr><th>Rule</th><th>Pass</th><th>Warn</th><th>Fail</th><th>Source</th></tr></thead>
             <tbody id="rulesBody"></tbody>
           </table>
-          <p class="small muted" style="margin-top:16px;">Still uncovered, stated plainly: per-wallet wash churn (needs a trade stream), lock cancel or recipient-change permissions (needs locker-program account reads; RugCheck does not expose them), and bundle or dev-exit data for non-pump.fun launches (no free launch record; pumpdata groups launch buys by a first-10-seconds window, not exact slot). A pass means no trap-class flags were found. It is not a safety guarantee and not financial advice.</p>
+          <p class="small muted" style="margin-top:16px;">Still uncovered, stated plainly: per-wallet wash churn (needs a trade stream), lock cancel or recipient-change permissions (needs locker-program account reads; RugCheck does not expose them), and bundle or dev-exit data for launches whose history is too long to rebuild from the creation transaction (the launch window is rebuilt on-chain for launchpads other than pump.fun when the history fits the scan cap; grouping is a first-10-seconds window, not exact slot). A pass means no trap-class flags were found. It is not a safety guarantee and not financial advice.</p>
         </section>
       </div>
 
@@ -1136,8 +1136,8 @@ const RULES = [
   ["pool_provenance", "graduated, or LP burned", "no graduation + LP locked <90%", "none", "Solana RPC (pump.fun BondingCurve)"],
   ["token2022_latent_authority", "classic SPL, or no live set-authority on benign extensions", "hook null programId / fee 0 bps with live authority", "none", "Solana RPC (mint account)"],
   ["creator_history", "payer 0-5 prior launches", "payer 6-19 prior", "payer 20+ prior, or prior confirmed rug", "pumpdata.fun / Solana RPC"],
-  ["dev_already_sold", "dev holds most of launch buy", ">=50% of launch buy sold or moved", ">=90% of launch buy sold or moved", "pumpdata.fun + Solana RPC"],
-  ["bundle_still_held", "launch buyers hold <10%", "launch buyers hold 10-25%", "launch buyers hold >=25%", "pumpdata.fun"]
+  ["dev_already_sold", "dev holds most of launch buy", ">=50% of launch buy sold or moved", ">=90% of launch buy sold or moved", "pumpdata.fun + Solana RPC (launch window rebuilt on-chain for other launchpads)"],
+  ["bundle_still_held", "launch buyers hold <10%", "launch buyers hold 10-25%", "launch buyers hold >=25%", "pumpdata.fun / Solana RPC launch window"]
 ];
 $("rulesBody").innerHTML = RULES.map((r) =>
   "<tr><td class='mono'>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td><td>" + esc(r[2]) + "</td><td>" + esc(r[3]) + "</td><td class='src'>" + esc(r[4]) + "</td></tr>"

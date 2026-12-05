@@ -54,6 +54,21 @@ USER_AGENT = "tailscout/0.1 (+https://github.com/Fertamax)"
 ON_CURVE, GRADUATED, NOT_PUMPFUN, UNKNOWN = (
     "on_curve", "graduated", "not_pumpfun", "unknown")
 
+# Jupiter tokens API `launchpad` slugs that mean pump.fun. Every
+# other non-empty slug (letsbonk.fun, raydium-launchlab, stonkfun,
+# met-dbc, jup-studio, ...) is a non-pump.fun launchpad.
+PUMPFUN_SLUGS = frozenset({"pump.fun", "pumpfun", "pump"})
+
+
+def is_pumpfun_slug(slug) -> bool:
+    return isinstance(slug, str) and slug.strip().lower() in PUMPFUN_SLUGS
+
+
+def is_other_launchpad(slug) -> bool:
+    """True when Jupiter names a launchpad that is not pump.fun."""
+    return (isinstance(slug, str) and bool(slug.strip())
+            and not is_pumpfun_slug(slug))
+
 _B58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 _B58_INDEX = {c: i for i, c in enumerate(_B58_ALPHABET)}
 
