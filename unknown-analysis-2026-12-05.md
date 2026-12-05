@@ -238,3 +238,135 @@ crash or a guessed zero.
   DexScreener does not index under that address.
 - Transient RPC failures surface as UNKNOWN (Pois after-run),
   never as guessed values.
+
+## Gap-deepening round (2026-12-05, second pass)
+
+User direction: "Kita harus perbaiki celah datanya" (we must fix
+the data gaps). Three remaining gaps were spiked live; only what
+verified live was implemented. Suite: 271 tests pass.
+
+### GAP 1 — LP lock cancel/recipient permissions: IMPLEMENTED for Jupiter Lock + Streamflow
+
+RugCheck's `lockers` dict key IS the lock account for Jupiter and
+Streamflow, so `getMultipleAccounts` + public layouts work.
+Parsed values matched RugCheck `unlockDate` as ground truth on
+every sample (live 2026-12-05):
+
+- Jupiter Lock (`LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn`,
+  Anchor VestingEscrow, 296 bytes): `cliff_time@144` == RugCheck
+  unlockDate exactly on both BONK escrows. Byte order
+  `bump@136, update_recipient_mode@137, cancel_mode@138` proven
+  two ways (documented 0/0 escrows parse 0/0; across 262 escrows
+  every cancelled one has byte138 != 0). Modes: 0 nobody,
+  1 creator, 2 recipient, 3 either.
+- Streamflow (`strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m`,
+  1104-byte metadata): `end@33` == unlockDate, `escrow_tokens@209`
+  == RugCheck tokenAccount. Flags at 457-462
+  (cancelable_by_sender/recipient, transferable, can_topup).
+- Raydium: RugCheck `raydium_locker` entries are per-market
+  aggregates keyed by the LP mint (82-byte SPL mint account,
+  zero tokenAccount, usdcLocked == lpLockedUSD). No lock account
+  exists to parse. Raydium Burn & Earn
+  (`LockrWmn6K5twhz3y9w1dQERbmgSaRkfnTeTKbpofwE`) has no
+  unlock/cancel instruction in its IDL: permanent by design.
+
+Layout sources: Jupiter IDL (github.com/jup-ag/jup-lock-starter),
+docs.jup.ag lock permissions semantics, Streamflow js-sdk
+layout.ts/types.ts, Raydium program addresses + anchor IDL docs.
+
+Rule behavior now: burned-cover PASS unchanged; creator- or
+recipient-cancelable active lock -> WARN (labeled PROPOSAL
+weak-lock line); cliff >50% WARN; all verified non-cancelable ->
+PASS; partial / all-cancelled / aggregate-only -> UNKNOWN with
+precise wording. Live: BONK `lp_lock_permissions: pass` (was
+UNKNOWN; 1 active hard lock to 2027, 2 cancelled + 1 expired
+excluded). WIF stays UNKNOWN honestly (8 Raydium aggregates
+only, no lock account). Streamflow aligned (price-based) 320-byte
+proxy accounts are rejected by the length guard -> unverifiable,
+by design. Other locker programs RugCheck may emit stay
+unverifiable until spike-verified the same way.
+
+Code: tailscout/locker_client.py (new, guarded parsers),
+rugcheck_client retains raw lockers, rules/scout/server wiring
+(`--no-lockers`), tests/test_lockers.py (33 tests).
+
+### GAP 2 — Per-wallet wash churn: IMPLEMENTED as rule 21 `wash_churn` (sampled)
+
+Full spike report: wash-churn-spike-2026-12-05.md.
+
+- GeckoTerminal trades endpoint
+  (`/networks/solana/pools/{pool}/trades`): 200 keyless, 300
+  trades in ONE call (0.60-1.52s), `tx_from_address` on 300/300
+  (cross-checked vs RPC getTransaction: equals fee payer),
+  `kind` consistent 300/300. CoinGecko Onchain equivalent is 401
+  keyless, so the client always uses GT public.
+- DexScreener: no trades endpoint (404s). Solana RPC: ~51 calls
+  for 50 trades, 429-prone — rejected on cost/reliability.
+- Calibration: plain matched share is 43-68% even on healthy
+  majors (one bot wallet was 72% of WIF sampled volume), so it is
+  reported but never gated on. Gating metric = rapid round-trip
+  share (same fee-payer wallet buys+sells within 5 min,
+  volume-matched): BONK 23.9%, WIF 2.6%, BB84 1.9%.
+- Rule 21 `wash_churn`: PASS <=35% / WARN 35-65% / FAIL >65%
+  rapid share (PROPOSAL, extreme-only). Min-sample gate (>=30
+  trades, >=5 wallets, >=$50 sampled volume) else UNKNOWN.
+  Reason always says "sampled", wallet = tx fee payer. Cost
+  bound: exactly 1 GT public GET per check. `wash_proxy`
+  unchanged. Sybil wash (many wallets) is invisible to this
+  signal; stated in README honest limits.
+
+Code: tailscout/trades_client.py (new), rules/scout/server/memo
+wiring (`--no-trades`), tests/test_wash_churn.py (22 tests).
+
+### GAP 3 — Per-creator rug flags: IMPLEMENTED narrowly via RugCheck risks
+
+One reliable free signal exists: RugCheck report risks entry
+"Creator history of rugged tokens" (danger). Wired into the
+dormant `prior_rug` branch (zero extra API calls; rides the
+report already fetched). Absence stays None, never False. Rule
+FAILs with attributed wording including caveats (creator-field
+keyed; RugCheck does not publish its classification cut-offs).
+
+Rejected with evidence:
+- pumpdata outcomes: no `rugged` field; "graduated + collapsed
+  96-99.5% in 24h" (QEPE priors) is graduation-dump, not proof
+  of dev extraction; dead_share means no priced trade, not rug.
+- RugCheck per-token `rugged`: False on all 24 reports probed,
+  including LIBRA. Useless as evidence.
+- GT reserve-near-zero: dead and rugged both end at ~$1-2k dust;
+  does not separate.
+- RugCheck creatorTokens entries carry only mint/marketCap/
+  createdAt (populated on 5/24 reports).
+
+Honest risks: opaque RugCheck classifier (cannot audit which
+priors triggered it); creator-field keyed, so field rotation
+evades it (q/acc and QI payers rotate); coverage spotty (flag
+appears only once creatorTokens populates); soft-rugs may never
+classify. Live E2E: QEPE creator_history FAIL via the flag;
+q/acc serial FAIL without flag; BONK UNKNOWN, no flag.
+
+Code: rugcheck_client `has_creator_rug_history`, creator_client
+merge + `prior_rug_source`, rules/memo wording, +13 tests.
+
+### UNKNOWN counts after gap-deepening (21 rules now)
+
+| Token | Before (20 rules) | After (21 rules) |
+|---|---|---|
+| BONK | 3 | 2 |
+| WIF | 3 | 3 |
+| PYUSD | 7 | 7 |
+| QI | 2 | 2 |
+| Pois | 2 | 1 |
+| Jesus | 2 | 2 |
+| BB84 | 2 | 2 |
+| STONK | 4 | 5 |
+| FIONA | 2 | 2 |
+
+STONK +1 is honest: new rule wash_churn reports UNKNOWN there
+(sample below the min-sample gate) on top of its existing
+single_sided_pool UNKNOWN. Remaining UNKNOWNs are now dominated
+by launch rules on non-pump.fun tokens (not applicable by
+design), Raydium-aggregate lock permissions (no lock account
+exists), PYUSD's unpublished RugCheck fields, and
+dev_already_sold when the payer is not the top buyer (free
+pumpdata payload has no per-wallet list).

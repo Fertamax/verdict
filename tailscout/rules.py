@@ -139,11 +139,21 @@ Creator history (round 3, risk-references-round2 §2):
   creation-tx payer + pumpdata deployer record as fallback).
   PASS 0-5 prior, WARN 6-19, FAIL 20+ (supported: MemeSonar
   2x-rate cliff 16.8% -> 1.4% at 20+; MantuaMetrics serial >=10
-  with 83% rug behavior) or any prior confirmed rug (supported:
-  MemeAssist blacklist practice, no live source probed exposes a
-  per-creator rug flag yet, so that branch is dormant, never
-  fabricated). UNKNOWN when the payer/count is unresolvable
-  (non-pump.fun tokens have no deployer record).
+  with 83% rug behavior) or a prior rug flag (supported:
+  MemeAssist blacklist practice). Live source found 2026-12-05:
+  RugCheck report risks "Creator history of rugged tokens"
+  (danger; RugCheck's classification of the creator-FIELD
+  wallet's earlier tokens, cut-offs unpublished, rotation-blind;
+  observed on 5 tokens by one serial creator whose 44 priors all
+  sat at $1.0-2.0k mcap). Wording attributes the flag to
+  RugCheck; absence is never read as clean. pumpdata outcomes
+  (graduated/dead_next_day/24h multiples) and GT reserve-near-
+  zero were probed and rejected as rug definitions: dead and
+  rugged tokens end at the same ~$1-2k dust reserve, and a
+  graduated-then-collapsed token may have been dumped by the
+  market, not extracted by the dev. UNKNOWN when the payer/
+  count is unresolvable (non-pump.fun tokens have no deployer
+  record).
 
 Launch bundle + dev exit (round 3, risk-references-round3):
 - dev_already_sold: payer's current mint balance (Solana RPC
@@ -266,7 +276,9 @@ RULE_NOTES = {
     "creator_history": (
         "This counts how many tokens the wallet that paid for this "
         "launch has created before. Serial launchers who churn out "
-        "token after token rarely stick around for any of them."),
+        "token after token rarely stick around for any of them. It "
+        "also fails outright when RugCheck flags the creator wallet "
+        "for a history of rugged tokens."),
     "dev_already_sold": (
         "This compares what the creator bought at launch with what "
         "they hold now. If almost all of it is gone, the creator has "
@@ -374,7 +386,8 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     `dex_id` = GT dex relationship id (e.g. "pumpswap", "raydium")
     or None,
     `creator` = CreatorData (or dict with payer_wallet /
-    prior_launches / prior_graduations / prior_rug / source / note)
+    creator_wallet / prior_launches / prior_graduations /
+    prior_rug / prior_rug_source / source / note)
     or None when creator history was not fetched,
     `launch` = LaunchData (or dict with is_pumpfun_launch / settling /
     bundle_buyers_first_10s / bundle_supply_share_pct /
@@ -392,7 +405,7 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     matched_share_pct / rapid_share_pct / rapid_window_min) or None
     when the sampled pool trades were not fetched,
     `locker` = LockerData (or dict with locks_total / locks_active /
-    locks_cancelled / locks_unverified / aggregates /
+    locks_cancelled / locks_expired / locks_unverified / aggregates /
     any_creator_cancelable / any_recipient_cancelable /
     any_recipient_changeable / all_verified_non_cancelable) or None
     when lock accounts were not read; on-chain cancel/recipient
@@ -794,6 +807,10 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     lk_cancelled = _rc(locker, "locks_cancelled")
     lk_cancelled = (int(lk_cancelled)
                     if isinstance(lk_cancelled, (int, float)) else 0)
+    lk_expired = _rc(locker, "locks_expired")
+    lk_expired = (int(lk_expired)
+                  if isinstance(lk_expired, (int, float)) else 0)
+    lk_done = lk_cancelled + lk_expired
     lk_unverified = _rc(locker, "locks_unverified")
     lk_unverified = (int(lk_unverified)
                      if isinstance(lk_unverified, (int, float)) else 0)
@@ -807,16 +824,16 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     elif locker is not None and lk_total > 0:
         recip_note = ("; recipient can be changed on at least one lock"
                       if _rc(locker, "any_recipient_changeable") else "")
-        cancelled_note = (f"; {lk_cancelled} listed lock(s) already "
-                          "cancelled on-chain and excluded"
-                          if lk_cancelled else "")
+        cancelled_note = (f"; {lk_done} listed lock(s) already "
+                          "cancelled or fully unlocked on-chain and "
+                          "excluded" if lk_done else "")
         if _rc(locker, "any_creator_cancelable"):
             v.results.append(RuleResult(
                 "lp_lock_permissions", WARN,
                 f"a lock can be cancelled by its creator "
                 f"({lk_active} active lock(s) read on-chain; cancelling "
                 f"returns unvested LP to the creator, so the lock is "
-                f"revocable — PROPOSAL weak-lock line{recip_note}"
+                f"revocable, PROPOSAL weak-lock line{recip_note}"
                 f"{cancelled_note}; Solana RPC locker accounts)"))
         elif _rc(locker, "any_recipient_cancelable"):
             v.results.append(RuleResult(
@@ -824,7 +841,7 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                 f"a lock can be cancelled by its recipient "
                 f"({lk_active} active lock(s) read on-chain; cancelling "
                 f"returns unvested LP to the creator, so the lock is "
-                f"revocable — PROPOSAL weak-lock line{recip_note}"
+                f"revocable, PROPOSAL weak-lock line{recip_note}"
                 f"{cancelled_note}; Solana RPC locker accounts)"))
         elif cliff is not None and cliff > 50 and lk_active > 0:
             v.results.append(RuleResult(
@@ -840,12 +857,12 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                 f"no active lock can be cancelled ({lk_active} lock(s) "
                 f"read on-chain{recip_note}{cancelled_note}; "
                 "Solana RPC locker accounts)"))
-        elif lk_active == 0 and lk_cancelled > 0 and lk_unverified == 0:
+        elif lk_active == 0 and lk_done > 0 and lk_unverified == 0:
             v.results.append(RuleResult(
                 "lp_lock_permissions", UNKNOWN,
-                "all listed locks are already cancelled on-chain, no "
-                "active lock permissions to assess "
-                "(Solana RPC locker accounts)"))
+                "all listed locks are already cancelled or fully "
+                "unlocked on-chain, no active lock permissions to "
+                "assess (Solana RPC locker accounts)"))
         else:
             v.results.append(RuleResult(
                 "lp_lock_permissions", UNKNOWN,
@@ -980,10 +997,25 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
             "creator_history", UNKNOWN,
             "creator history not fetched (--no-creator or client absent)"))
     elif prior_rug is True:
-        v.results.append(RuleResult(
-            "creator_history", FAIL,
-            f"payer {payer_short} has a prior confirmed rug "
-            f"({creator_src})"))
+        rug_src = _rc(creator, "prior_rug_source")
+        if isinstance(rug_src, str) and rug_src.startswith("rugcheck"):
+            creator_wallet = _rc(creator, "creator_wallet")
+            creator_short = (f"{creator_wallet[:4]}…{creator_wallet[-4:]}"
+                             if isinstance(creator_wallet, str)
+                             and len(creator_wallet) > 9
+                             else payer_short)
+            v.results.append(RuleResult(
+                "creator_history", FAIL,
+                f"RugCheck flags creator history of rugged tokens "
+                f"for creator {creator_short} (danger risk in the "
+                f"RugCheck report; creator-field keyed, RugCheck "
+                f"does not publish its rugged-classification "
+                f"cut-offs; {rug_src})"))
+        else:
+            v.results.append(RuleResult(
+                "creator_history", FAIL,
+                f"payer {payer_short} has a prior confirmed rug "
+                f"({creator_src})"))
     elif prior is None:
         dev_mints = _rc(jupiter, "dev_mints")
         dev_mints = (int(dev_mints) if isinstance(dev_mints, (int, float))

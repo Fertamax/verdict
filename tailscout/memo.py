@@ -223,6 +223,8 @@ def render_memo(entry: dict, now: datetime | None = None) -> str:
         creator_txt = f"{int(prior)} prior launches (payer {payer_short or 'unknown'})"
     else:
         creator_txt = "unknown"
+    if creator.get("prior_rug") is True:
+        creator_txt += "; prior rug flagged (RugCheck creator history)"
 
     launch = entry.get("launch") or {}
     dev_initial = _f(launch.get("dev_initial_share_pct"))

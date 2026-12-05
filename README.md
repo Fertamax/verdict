@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 20-rule engine, with 175
+brief, and a web app all run on the same 21-rule engine, with 256
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 2026-12-15). Not submitted yet.
 
@@ -174,7 +174,9 @@ file. Keep it in `.env` or the environment only.
   attributes already fetched. WARN >50× (Birdeye flag line;
   MemeSonar penalty line), FAIL >200× (MemeSonar hard-warn line) , 
   sourced thresholds. Catches turnover inflation; per-wallet churn
-  needs a trade stream and stays uncovered.
+  is covered separately by the sampled `wash_churn` rule (rule 21,
+  last-300 pool trades via the keyless GeckoTerminal trades
+  endpoint; see `wash-churn-spike-2026-12-05.md`).
 - Pool provenance (`pool_provenance`): pump.fun graduation
   (BondingCurve `complete=true`) or burned LP PASSes; a
   non-graduated pool with LP locked <90% WARNs (Dexsnipe: 68% of
@@ -349,7 +351,7 @@ client to CoinGecko automatically.
 
 ## Web app
 
-A judge-runnable web UI wraps the same 20-rule engine. Python
+A judge-runnable web UI wraps the same 21-rule engine. Python
 stdlib only (`http.server` + SQLite); no install step, no build.
 
 ```bash
@@ -402,7 +404,7 @@ python3 web/server.py        # or: ./web/run.sh
   capture the Check panel with a live verdict and the Trending
   panel before submitting.
 
-## Vetting rules (20 rules)
+## Vetting rules (21 rules)
 
 Full table with sources lives in `tailscout/rules.py`. Thresholds
 marked PROPOSAL are Verdict proposals, not sourced constants.
@@ -429,6 +431,7 @@ marked PROPOSAL are Verdict proposals, not sourced constants.
 | 18 | creator_history | payer 0-5 prior launches | payer 6-19 prior | payer 20+ prior, or prior confirmed rug | pumpdata.fun (launch record) / Solana RPC |
 | 19 | dev_already_sold | dev holds most of launch buy | >=50% of launch buy sold or moved (PROPOSAL) | >=90% of launch buy sold or moved (PROPOSAL) | pumpdata.fun (launch record) + Solana RPC (payer balance) |
 | 20 | bundle_still_held | launch buyers hold <10% | launch buyers hold 10-25% (PROPOSAL) | launch buyers hold >=25% | pumpdata.fun (launch record) |
+| 21 | wash_churn (sampled) | rapid round trips ≤35% (PROPOSAL) | 35-65% (PROPOSAL) | >65% (PROPOSAL) | GeckoTerminal (sampled trades) |
 
 ## Honest limits and roadmap
 
@@ -453,8 +456,10 @@ Still uncovered, in roadmap order:
   Exact-slot (Jito bundle) grouping would need a slot-level trace.
 - LP lock cancel and recipient-change permissions: RugCheck does
   not expose them; they need locker-program account reads.
-- Per-wallet wash churn: needs a trade stream, not just pool-level
-  volume.
+- Full-history wash audit: rule 21 (`wash_churn`) samples only the
+  last 300 pool trades (one keyless GeckoTerminal call) and reads
+  the wallet as the tx fee payer; sybil wash split across many
+  wallets and churn older than the sample stay invisible.
 - Per-creator confirmed-rug flags: no live source exposes them yet,
   so the creator_history rug branch stays dormant until one does.
 
@@ -467,7 +472,7 @@ populated; and the hosted service runs keyless on the
 GeckoTerminal public API unless `COINGECKO_API_KEY` and
 `COINGECKO_PLAN` are set in the Railway dashboard, in which case
 the same checks run on CoinGecko data. Keyless and keyed modes
-run the identical 20 rules; only the pool and token-info source
+run the identical 21 rules; only the pool and token-info source
 changes, and every figure keeps its source label either way.
 
 A green result filters common traps only. It is not a safety

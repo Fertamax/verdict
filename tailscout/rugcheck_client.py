@@ -19,6 +19,16 @@ market account (pubkey / liquidity / mint accounts) from `markets[]`.
 
 RugCheck is a third-party indexer: cite it as the source wherever its
 figures are shown; never present them as CoinGecko data.
+
+Creator rug history (verified live 2026-12-05): the report's `risks`
+array can carry a "Creator history of rugged tokens" danger risk
+(RugCheck's classification of the creator-field wallet's earlier
+tokens; cut-offs unpublished). Parsed as `creator_rug_history`
+(True when present, None otherwise — absence is not a clean bill).
+The per-token `rugged` boolean and per-entry `rugged` flags in
+`creatorTokens` were never observed True live (24 reports incl.
+LIBRA, 2026-12-05); `creatorTokens` entries carry only
+mint/marketCap/createdAt.
 """
 
 from __future__ import annotations
@@ -102,6 +112,17 @@ class RugCheckData:
     creator: str | None = None
     creator_tokens_count: int | None = None
     creator_tokens_rugged: bool | None = None
+    # "Creator history of rugged tokens" danger risk in the report's
+    # risks array (verified live 2026-12-05 on QEPE + 4 sibling
+    # tokens by creator FcSCwPNo...: name "Creator history of rugged
+    # tokens", level "danger", score 105600). True only when the
+    # risk is present; absence stays None, never False: RugCheck
+    # does not publish its rugged-classification cut-offs, the check
+    # appears to run only once creatorTokens is populated, and a
+    # clean-looking report proves nothing (fresh creator wallets
+    # reset the visible history). Creator-FIELD keyed (rotation-
+    # blind), same caveat as creator_tokens_count.
+    creator_rug_history: bool | None = None
     # Creator wallet balance as % of supply (creatorBalance /
     # token.supply, both raw units). Cross-verified 2026-12-05
     # against Jupiter audit devBalancePercentage on BONK (exact
@@ -149,9 +170,35 @@ class RugCheckData:
             "creator": self.creator,
             "creator_tokens_count": self.creator_tokens_count,
             "creator_tokens_rugged": self.creator_tokens_rugged,
+            "creator_rug_history": self.creator_rug_history,
             "creator_balance_pct": self.creator_balance_pct,
             "rugged": self.rugged,
         }
+
+
+def has_creator_rug_history(report: dict) -> bool:
+    """True when the report's risks flag a creator rug history.
+
+    Live risk name (2026-12-05): "Creator history of rugged
+    tokens" (level danger). Matched on normalized name containing
+    both "creator" and "rugged" so minor wording drift still
+    counts; RugCheck tunes names/weights over time. This is
+    RugCheck's own classification of the creator FIELD wallet's
+    earlier tokens; its cut-offs are not published, and the
+    per-token `rugged` flag did not fire even on LIBRA (verified
+    live 2026-12-05), so presence is a strong third-party signal,
+    absence is no signal at all.
+    """
+    risks = report.get("risks")
+    if not isinstance(risks, list):
+        return False
+    for risk in risks:
+        if not isinstance(risk, dict):
+            continue
+        name = str(risk.get("name") or "").lower()
+        if "creator" in name and "rugged" in name:
+            return True
+    return False
 
 
 def excluded_accounts(report: dict) -> set[str]:
@@ -478,6 +525,8 @@ def parse_report(report: dict, now_ts: float | None = None) -> RugCheckData:
         creator=creator,
         creator_tokens_count=ct_count,
         creator_tokens_rugged=ct_rugged,
+        creator_rug_history=(True if has_creator_rug_history(report)
+                             else None),
         creator_balance_pct=creator_balance_pct,
         markets_count=len(report.get("markets") or []),
         rugged=rugged,

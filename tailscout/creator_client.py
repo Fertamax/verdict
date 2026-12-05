@@ -12,17 +12,26 @@ with 100+ prior launches named a never-traded creator.
 Data paths, in order (all verified live 2026-12-04):
 
 (a) RugCheck report fields. `creator` is populated sometimes (BONK
-    yes, WIF null); `creatorTokens` was null on every token probed
-    (BONK/WIF/fresh pump.fun). When `creatorTokens` IS a list, its
-    length (excluding this mint) is a creator-field-keyed count —
-    rotation-blind, so it is labeled as such and only used when the
-    payer-keyed paths below are unavailable... in practice the
-    RugCheck path yields the creator wallet only, and resolution
+    yes, WIF null); `creatorTokens` was null on most tokens probed
+    (BONK/WIF/fresh pump.fun) but populated on others (QEPE: 44
+    entries, verified live 2026-12-05). When `creatorTokens` IS a
+    list, its length (excluding this mint) is a creator-field-keyed
+    count — rotation-blind, so it is labeled as such and only used
+    when the payer-keyed paths below are unavailable... in practice
+    the RugCheck path yields the creator wallet only, and resolution
     continues to (b). Prior-rug flags: RugCheck's per-token `rugged`
-    describes THIS token, and creatorTokens entries carry no
-    outcomes (Scorp Labs), no source probed exposes a per-creator
-    confirmed-rug flag, so `prior_rug` stays None unless a future
-    payload provides one. Never fabricated.
+    describes THIS token and was never observed True live (24
+    reports incl. LIBRA, 2026-12-05); creatorTokens entries carry
+    only mint/marketCap/createdAt, no outcomes. The one live
+    per-creator signal is the report `risks` entry "Creator
+    history of rugged tokens" (danger; RugCheck's classification
+    of the creator-field wallet's earlier tokens, cut-offs
+    unpublished; observed firing on 5 tokens by one serial
+    creator, 2026-12-05). It sets `prior_rug=True` with
+    `prior_rug_source="rugcheck-risks"`; absence stays None, never
+    False (the check appears to run only once creatorTokens is
+    populated, and a fresh creator wallet resets visible history).
+    Never fabricated.
 
 (b) pumpdata.fun free API (no key; 30 calls / 5 min and 300 / day per
     IP, verified via X-RateLimit-* headers 2026-12-04):
@@ -104,6 +113,10 @@ class CreatorData:
     prior_graduations: int | None = None
     total_launches: int | None = None
     prior_rug: bool | None = None
+    # Which signal set prior_rug: "rugcheck-risks" (RugCheck report
+    # risks, creator-field keyed) or "rugcheck-creatorTokens"
+    # (per-entry rugged flags; never seen live). None when unset.
+    prior_rug_source: str | None = None
     note: str | None = None
     source: str = "unavailable"
 
@@ -116,6 +129,7 @@ class CreatorData:
             "prior_graduations": self.prior_graduations,
             "total_launches": self.total_launches,
             "prior_rug": self.prior_rug,
+            "prior_rug_source": self.prior_rug_source,
             "note": self.note,
         }
 
@@ -181,14 +195,22 @@ def parse_rugcheck_creator(mint: str, report: dict) -> CreatorData:
 
     `creator` is the creator FIELD (rotation-blind). `creatorTokens`,
     when a list, gives a creator-field-keyed prior count (entries
-    naming this mint excluded) and any per-entry `rugged` flags.
+    naming this mint excluded) and any per-entry `rugged` flags
+    (never seen live; entries carry mint/marketCap/createdAt).
     Live 2026-12-04: creatorTokens was null on BONK/WIF/fresh
-    pump.fun, count stays None then.
+    pump.fun, count stays None then. The `risks` array's "Creator
+    history of rugged tokens" danger entry (live 2026-12-05) sets
+    prior_rug=True with prior_rug_source="rugcheck-risks";
+    absence leaves prior_rug None, never False.
     """
+    from .rugcheck_client import has_creator_rug_history
     out = CreatorData(mint=mint, source="rugcheck-creator")
     creator = report.get("creator")
     if isinstance(creator, str) and creator:
         out.creator_wallet = creator
+    if has_creator_rug_history(report):
+        out.prior_rug = True
+        out.prior_rug_source = "rugcheck-risks"
     tokens = report.get("creatorTokens")
     if isinstance(tokens, list):
         prior = 0
@@ -207,8 +229,9 @@ def parse_rugcheck_creator(mint: str, report: dict) -> CreatorData:
                 prior += 1
         out.prior_launches = prior
         out.payer_wallet = out.creator_wallet
-        if rugged_seen:
+        if rugged_seen and out.prior_rug is not True:
             out.prior_rug = rugged_any
+            out.prior_rug_source = "rugcheck-creatorTokens"
         out.note = ("count keyed on RugCheck creator field "
                     "(rotation-blind; payer may differ)")
     return out
@@ -296,6 +319,10 @@ class CreatorClient:
                     prior_rug=(entry.get("prior_rug")
                                if isinstance(entry.get("prior_rug"), bool)
                                else None),
+                    prior_rug_source=(entry.get("prior_rug_source")
+                                      if isinstance(
+                                          entry.get("prior_rug_source"), str)
+                                      else None),
                     note=entry.get("note"),
                     source=str(entry.get("source") or "cache"))
 
@@ -446,14 +473,22 @@ class CreatorClient:
             rugged = (rugcheck.get("creator_tokens_rugged")
                       if isinstance(rugcheck, dict)
                       else getattr(rugcheck, "creator_tokens_rugged", None))
+            rug_history = (rugcheck.get("creator_rug_history")
+                           if isinstance(rugcheck, dict)
+                           else getattr(rugcheck, "creator_rug_history",
+                                        None))
             out = CreatorData(mint=mint, source="rugcheck-creator")
             if isinstance(creator, str) and creator:
                 out.creator_wallet = creator
+            if rug_history is True:
+                out.prior_rug = True
+                out.prior_rug_source = "rugcheck-risks"
             if isinstance(count, int):
                 out.prior_launches = count
                 out.payer_wallet = out.creator_wallet
-                if isinstance(rugged, bool):
+                if isinstance(rugged, bool) and out.prior_rug is not True:
                     out.prior_rug = rugged
+                    out.prior_rug_source = "rugcheck-creatorTokens"
                 out.note = ("count keyed on RugCheck creator field "
                             "(rotation-blind; payer may differ)")
             return out
@@ -497,12 +532,28 @@ class CreatorClient:
             self._save_cache_file()
         return result
 
+    @staticmethod
+    def _merge_rug_flag(data: CreatorData,
+                        rc: CreatorData | None) -> CreatorData:
+        """Carry a RugCheck prior-rug flag onto a payer-keyed result.
+
+        The flag is creator-FIELD keyed (RugCheck risks); the count
+        stays payer-keyed. prior_rug_source records the flag's
+        origin so the rule can word it honestly. Absence on either
+        side never clears a True.
+        """
+        if rc is not None and rc.prior_rug is True \
+                and data.prior_rug is not True:
+            data.prior_rug = True
+            data.prior_rug_source = rc.prior_rug_source
+        return data
+
     def _resolve(self, mint: str, rugcheck) -> CreatorData | None:
         # (a) RugCheck creator fields.
         rc = self._rugcheck_creator(mint, rugcheck)
         creator_wallet = rc.creator_wallet if rc is not None else None
         if rc is not None and rc.prior_launches is not None:
-            return rc  # creatorTokens populated (not seen live yet)
+            return rc  # creatorTokens populated (seen live 2026-12-05)
 
         # (b) pumpdata /free/launch, payer-keyed point-in-time record.
         payload = self._pumpdata_get(f"/free/launch/{mint}")
@@ -512,23 +563,24 @@ class CreatorClient:
             self._launch_payloads[mint] = payload
             data = parse_pumpdata_launch(mint, payload)
             data.creator_wallet = creator_wallet
-            return data
+            return self._merge_rug_flag(data, rc)
 
         # (c) RPC payer fallback (launch 404 = not seen yet, or failed).
         payer, note = self._resolve_payer_rpc(mint)
         if payer is None:
             if payload is not None and payload.get("_http_status") == 404:
-                return CreatorData(
+                return self._merge_rug_flag(CreatorData(
                     mint=mint, creator_wallet=creator_wallet,
                     source="unavailable",
                     note=("pumpdata has not seen this mint yet and RPC "
-                          f"payer unresolved: {note}"))
+                          f"payer unresolved: {note}")), rc)
             return None
         if payer in self._payer_cache:
             cached = self._payer_cache[payer]
             if cached is not None:
                 cached.mint = mint
                 cached.creator_wallet = creator_wallet
+                self._merge_rug_flag(cached, rc)
             return cached
         dep = self._pumpdata_get(f"/free/deployer/{payer}")
         if dep is None or dep.get("_http_status") == 404:
@@ -537,6 +589,7 @@ class CreatorClient:
                 creator_wallet=creator_wallet, source="solana-rpc-payer",
                 note=(f"payer from creation tx ({note}); pumpdata "
                       "deployer record unavailable, count unknown"))
+            self._merge_rug_flag(data, rc)
             self._payer_cache[payer] = data
             return data
         data = parse_pumpdata_deployer(mint, dep, payer)
@@ -544,5 +597,6 @@ class CreatorClient:
         if note:
             data.note = (f"{data.note}; " if data.note else "") + \
                 f"payer from creation tx ({note})"
+        self._merge_rug_flag(data, rc)
         self._payer_cache[payer] = data
         return data

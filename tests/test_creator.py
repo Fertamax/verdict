@@ -6,14 +6,19 @@ parsing, RPC creation-tx payer parsing, creator_history rule bands
 rendering. No network.
 """
 
+import json
+import os
+import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 
 from tailscout.creator_client import (
-    CreatorData, parse_creation_tx, parse_pumpdata_deployer,
-    parse_pumpdata_launch, parse_rugcheck_creator, short_wallet)
+    CreatorClient, CreatorData, parse_creation_tx,
+    parse_pumpdata_deployer, parse_pumpdata_launch,
+    parse_rugcheck_creator, short_wallet)
 from tailscout.memo import render_memo
-from tailscout.rugcheck_client import parse_report
+from tailscout.rugcheck_client import (
+    RugCheckData, has_creator_rug_history, parse_report)
 from tailscout.rules import FAIL, PASS, UNKNOWN, WARN, evaluate
 
 NOW = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
@@ -281,6 +286,159 @@ class TestCreatorMemo(unittest.TestCase):
                  "sources": {}, "rules": []}
         memo = render_memo(entry, now=NOW)
         self.assertIn("Creator prior launches | unknown", memo)
+
+
+# ----------------------------------------------------------------------
+# Prior-rug live source (GAP 3, 2026-12-05): RugCheck risks
+# "Creator history of rugged tokens". Fixtures are live-shaped
+# (QEPE report, creator FcSCwPNo...; values trimmed).
+# ----------------------------------------------------------------------
+
+RUG_RISKS = [
+    {"name": "Creator history of rugged tokens", "value": "",
+     "description": "Creator has a history of rugging tokens.",
+     "score": 105600, "level": "danger"},
+    {"name": "Low Liquidity", "value": "$711.51",
+     "description": "Low amount of liquidity in the token pool",
+     "score": 2288, "level": "danger"},
+]
+
+# Live creatorTokens entry shape: mint/marketCap/createdAt only.
+LIVE_CTOKENS = [
+    {"mint": "BWabxsjy6CuB27AQ5F877XXnZjb2q6fwttMhezWjpump",
+     "marketCap": 1404.0876361635535,
+     "createdAt": "2026-12-03T01:29:56.770839041Z"},
+    {"mint": MINT, "marketCap": 1321.15,
+     "createdAt": "2026-12-02T17:07:01.092086505Z"},
+]
+
+
+class TestCreatorRugHistoryParse(unittest.TestCase):
+    def test_risk_present_sets_flag(self):
+        data = parse_report({"mint": MINT, "risks": RUG_RISKS,
+                             "token": {"supply": 1000}})
+        self.assertIs(data.creator_rug_history, True)
+        self.assertIs(data.to_dict()["creator_rug_history"], True)
+
+    def test_risk_absent_stays_none_not_false(self):
+        data = parse_report({"mint": MINT, "risks": [RUG_RISKS[1]],
+                             "token": {"supply": 1000}})
+        self.assertIsNone(data.creator_rug_history)
+
+    def test_risks_missing_stays_none(self):
+        data = parse_report({"mint": MINT, "token": {"supply": 1000}})
+        self.assertIsNone(data.creator_rug_history)
+
+    def test_helper_matching(self):
+        self.assertTrue(has_creator_rug_history({"risks": RUG_RISKS}))
+        self.assertFalse(has_creator_rug_history({"risks": []}))
+        self.assertFalse(has_creator_rug_history({}))
+        self.assertFalse(has_creator_rug_history(
+            {"risks": [{"name": "Low Liquidity"}]}))
+
+
+class TestRugcheckCreatorRugFlag(unittest.TestCase):
+    def test_risks_flag_sets_prior_rug(self):
+        report = {"mint": MINT, "creator": PAYER, "risks": RUG_RISKS,
+                  "creatorTokens": LIVE_CTOKENS}
+        d = parse_rugcheck_creator(MINT, report)
+        self.assertIs(d.prior_rug, True)
+        self.assertEqual(d.prior_rug_source, "rugcheck-risks")
+        self.assertEqual(d.prior_launches, 1)  # self excluded
+
+    def test_live_entries_without_risks_leave_none(self):
+        report = {"mint": MINT, "creator": PAYER, "risks": [],
+                  "creatorTokens": LIVE_CTOKENS}
+        d = parse_rugcheck_creator(MINT, report)
+        self.assertIsNone(d.prior_rug)
+        self.assertIsNone(d.prior_rug_source)
+
+
+class TestPriorRugMerge(unittest.TestCase):
+    LAUNCH = {"mint": MINT, "deployer": {
+        "address": PAYER, "as_of": "launch", "launches": 3,
+        "graduations": 0, "now": {"launches": 4, "graduations": 0}}}
+
+    def _client(self):
+        client = CreatorClient(min_interval=0, rpc_min_interval=0)
+        client._pumpdata_get = lambda path: dict(self.LAUNCH)
+        return client
+
+    def test_flag_merges_onto_pumpdata_result(self):
+        rc = RugCheckData(mint=MINT, creator=PAYER,
+                          creator_rug_history=True)
+        d = self._client().get(MINT, rugcheck=rc)
+        self.assertEqual(d.prior_launches, 3)
+        self.assertEqual(d.source, "pumpdata-launch")
+        self.assertIs(d.prior_rug, True)
+        self.assertEqual(d.prior_rug_source, "rugcheck-risks")
+        self.assertEqual(d.creator_wallet, PAYER)
+
+    def test_flag_merges_from_dict(self):
+        rc = {"creator": PAYER, "creator_tokens_count": None,
+              "creator_tokens_rugged": None,
+              "creator_rug_history": True}
+        d = self._client().get(MINT, rugcheck=rc)
+        self.assertIs(d.prior_rug, True)
+        self.assertEqual(d.prior_launches, 3)
+
+    def test_absence_never_sets_false(self):
+        rc = RugCheckData(mint=MINT, creator=PAYER,
+                          creator_rug_history=None)
+        d = self._client().get(MINT, rugcheck=rc)
+        self.assertIsNone(d.prior_rug)
+
+    def test_creator_tokens_path_carries_flag(self):
+        # QEPE live shape: creatorTokens populated (44) + risk.
+        rc = RugCheckData(mint=MINT, creator=PAYER,
+                          creator_tokens_count=44,
+                          creator_rug_history=True)
+        d = self._client().get(MINT, rugcheck=rc)
+        self.assertEqual(d.prior_launches, 44)
+        self.assertIs(d.prior_rug, True)
+        self.assertEqual(d.source, "rugcheck-creator")
+
+    def test_cache_round_trips_rug_source(self):
+        entry = {MINT: {"source": "pumpdata-launch",
+                        "payer_wallet": PAYER, "creator_wallet": PAYER,
+                        "prior_launches": 3, "prior_graduations": 0,
+                        "total_launches": 4, "prior_rug": True,
+                        "prior_rug_source": "rugcheck-risks",
+                        "note": None}}
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "cache.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(entry, fh)
+            client = CreatorClient(cache_file=path)
+            d = client.get(MINT)
+        self.assertIs(d.prior_rug, True)
+        self.assertEqual(d.prior_rug_source, "rugcheck-risks")
+
+
+class TestPriorRugRuleWording(unittest.TestCase):
+    def ev(self, creator):
+        return evaluate(pool(), info(), now=NOW, creator=creator)
+
+    def test_rugcheck_source_fails_with_attribution(self):
+        v = self.ev(creator_dict(prior_launches=1, prior_rug=True,
+                                 prior_rug_source="rugcheck-risks",
+                                 creator_wallet=PAYER))
+        self.assertEqual(statuses(v)["creator_history"], FAIL)
+        reason = reasons(v)["creator_history"]
+        self.assertIn("RugCheck flags creator history of rugged "
+                      "tokens", reason)
+        self.assertIn("creator-field keyed", reason)
+
+    def test_generic_source_keeps_confirmed_wording(self):
+        v = self.ev(creator_dict(prior_launches=1, prior_rug=True))
+        self.assertEqual(statuses(v)["creator_history"], FAIL)
+        self.assertIn("prior confirmed rug",
+                      reasons(v)["creator_history"])
+
+    def test_no_flag_low_count_still_passes(self):
+        v = self.ev(creator_dict(prior_launches=1, prior_rug=None,
+                                 prior_rug_source=None))
+        self.assertEqual(statuses(v)["creator_history"], PASS)
 
 
 if __name__ == "__main__":
