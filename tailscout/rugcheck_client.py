@@ -66,6 +66,15 @@ class RugCheckData:
     known_accounts: dict = field(default_factory=dict)
     top10_raw_pct: float | None = None
     top10_ex_pool_pct: float | None = None
+    # Top-10 cohort split (same cohort rules as holders_client):
+    # share per labeled cohort over the first 10 topHolders, the
+    # share outside labeled infrastructure (pool/locker/burn/
+    # exchange), and the total labeled share. None when the
+    # report carries no topHolders. Labels come only from
+    # RugCheck knownAccounts tags or a market-account match.
+    top10_cohorts: dict | None = None
+    top10_ex_infra_pct: float | None = None
+    top10_labeled_pct: float | None = None
     holders_excluded: int = 0
     score_normalised: float | None = None
     total_market_liquidity: float | None = None
@@ -151,6 +160,9 @@ class RugCheckData:
             "lp_markets_used": self.lp_markets_used,
             "top10_raw_pct": self.top10_raw_pct,
             "top10_ex_pool_pct": self.top10_ex_pool_pct,
+            "top10_cohorts": self.top10_cohorts,
+            "top10_ex_infra_pct": self.top10_ex_infra_pct,
+            "top10_labeled_pct": self.top10_labeled_pct,
             "holders_excluded": self.holders_excluded,
             "score_normalised": self.score_normalised,
             "total_market_liquidity": self.total_market_liquidity,
@@ -502,6 +514,48 @@ def parse_report(report: dict, now_ts: float | None = None) -> RugCheckData:
     kept_pcts = [h["pct"] for h in kept if h.get("pct") is not None]
     top1_ex = max(kept_pcts) if kept_pcts else None
 
+    # Top-10 cohort split (mirrors holders_client cohort rules so
+    # the rule reason and the holders panel never disagree).
+    _type_cohorts = {"AMM": "pool_lp", "LOCKER": "locker",
+                     "BURN": "burn", "EXCHANGE": "exchange",
+                     "CEX": "exchange", "CREATOR": "creator"}
+    _infra = {"pool_lp", "locker", "burn", "exchange"}
+    known = report.get("knownAccounts") or {}
+    if not isinstance(known, dict):
+        known = {}
+    market_set = set(market_pubkeys or [])
+    cohorts: dict[str, float] = {}
+    for h in holders[:10]:
+        pct = h.get("pct")
+        if pct is None:
+            continue
+        cohort = "unlabeled"
+        for key in (h.get("address"), h.get("owner")):
+            if not key:
+                continue
+            meta = known.get(key)
+            if isinstance(meta, dict):
+                mapped = _type_cohorts.get(
+                    str(meta.get("type", "")).upper())
+                if mapped:
+                    cohort = mapped
+                    break
+                if isinstance(meta.get("name"), str) and meta["name"].strip():
+                    cohort = "other_labeled"
+                    break
+        if cohort == "unlabeled" and (
+                h.get("address") in market_set
+                or h.get("owner") in market_set):
+            cohort = "pool_lp"
+        cohorts[cohort] = cohorts.get(cohort, 0.0) + pct
+    top10_cohorts = cohorts if cohorts else None
+    top10_ex_infra = (sum(v for k, v in cohorts.items()
+                          if k not in _infra)
+                      if cohorts else None)
+    top10_labeled = (sum(v for k, v in cohorts.items()
+                         if k != "unlabeled")
+                     if cohorts else None)
+
     def _count(value) -> int | None:
         if isinstance(value, bool):
             return None
@@ -526,6 +580,9 @@ def parse_report(report: dict, now_ts: float | None = None) -> RugCheckData:
         known_accounts=report.get("knownAccounts") or {},
         top10_raw_pct=sum(raw10) if raw10 else None,
         top10_ex_pool_pct=sum(ex10) if ex10 else None,
+        top10_cohorts=top10_cohorts,
+        top10_ex_infra_pct=top10_ex_infra,
+        top10_labeled_pct=top10_labeled,
         holders_excluded=len(holders) - len(kept),
         score_normalised=_f(report.get("score_normalised")),
         total_market_liquidity=_f(report.get("totalMarketLiquidity")),

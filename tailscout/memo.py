@@ -258,6 +258,11 @@ def _holders_lines(entry: dict, sources: dict) -> list[str]:
         ex_txt = (f" Top-10 share outside labeled infrastructure "
                   f"(pool/locker/burn/exchange): {ex:.1f}%."
                   if ex is not None else "")
+        if set(cohorts) == {"unlabeled"}:
+            ex_txt += (" All top-10 wallets are unlabeled in free "
+                       "data, which cannot separate exchange "
+                       "custody from individual holders; the "
+                       "top-10 rule is soft for this reason.")
         lines += [
             "Top-10 split by labeled cohort (labels from RugCheck "
             "knownAccounts only; unlabeled holders are not "
@@ -339,15 +344,31 @@ def render_memo(entry: dict, now: datetime | None = None) -> str:
     else:
         churn_txt = "unknown"
 
+    verdict_word = str(entry.get('verdict') or 'unknown').lower()
+    crit = entry.get("critical_fails") or []
+    if verdict_word == "pass":
+        verdict_suffix = " (no trap-class flags found; not a safety guarantee)"
+    elif verdict_word == "fail" and crit:
+        names = ", ".join(str(c) for c in crit)
+        verdict_suffix = f" (trap-class: {names})"
+        if any(c in ("mint_authority", "freeze_authority") for c in crit):
+            verdict_suffix = (
+                " (trap-class: active mint/freeze authority; "
+                "regulated issuers keep this by design, on an "
+                "unknown token it is a classic rug pattern)")
+    elif verdict_word == "warn" and entry.get("dev_exit_demoted"):
+        verdict_suffix = (" (dev fully exited, token distributed "
+                          "since; capped at warn)")
+    else:
+        verdict_suffix = ""
+
     lines = [
         f"# Verdict memo: {symbol}",
         "",
         f"- **Token (mint):** `{entry.get('token') or 'unknown'}`",
         f"- **Pool:** {entry.get('pool_name') or 'unknown'} "
         f"(`{entry.get('pool_address') or 'unknown'}`)",
-        f"- **Verdict:** {str(entry.get('verdict') or 'unknown').upper()}"
-        + (" (no trap-class flags found; not a safety guarantee)"
-           if str(entry.get('verdict') or '').lower() == 'pass' else ""),
+        f"- **Verdict:** {verdict_word.upper()}" + verdict_suffix,
         f"- **Generated:** {now.strftime('%Y-%m-%d %H:%M UTC')}",
         "",
         "## Key figures",

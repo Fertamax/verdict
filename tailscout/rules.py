@@ -383,7 +383,13 @@ RULE_NOTES = {
         "they hold now. If almost all of a large launch buy is "
         "gone, the creator has already taken their profit and left "
         "buyers holding the risk. Selling a small launch buy is "
-        "ordinary profit-taking, so small exits only warn. For "
+        "ordinary profit-taking, so small exits only warn. A fully "
+        "exited dev cannot dump any more, so when the token has "
+        "since distributed widely and kept trading (many holders, "
+        "real liquidity, not re-concentrated), this warns instead "
+        "of failing and the overall verdict is capped at warn; "
+        "the same exit on a dead or thin token stays a fail, "
+        "because launch-and-leave is also how rugs end. For "
         "launchpads other than pump.fun, the launch window is "
         "rebuilt from the creation transaction on-chain, and the "
         "creator figure is what they received in that window, "
@@ -455,6 +461,13 @@ class RuleResult:
 class Verdict:
     token: str
     results: list[RuleResult] = field(default_factory=list)
+    # Set by evaluate() when the dev-exit refinement demoted a
+    # dev_already_sold FAIL to WARN (dev fully exited but the
+    # token demonstrably distributed since). While set, the
+    # overall verdict is capped at WARN: a fully exited dev
+    # cannot dump, but the launch-and-leave history stays on
+    # the record (dev-exit-refinement-2026-12-05.md section 6).
+    dev_exit_demoted: bool = False
 
     # Option A2 aggregation (backtest-2026-12-05.md section 6-7,
     # verdict-calibration-2026-12-05.md; PROPOSAL until re-validated
@@ -509,7 +522,11 @@ class Verdict:
         # 3 counted unknowns. PASS means "no trap-class flags
         # found", never "safe"; every rule result stays visible.
         if soft_fails <= 2 and warns <= 4 and unknowns <= 3:
-            return PASS
+            # Verdict ceiling: a demoted dev-exit (dev fully
+            # exited, token distributed since) caps the overall
+            # verdict at WARN, so a launch-and-leave history can
+            # never read as a clean PASS.
+            return WARN if self.dev_exit_demoted else PASS
         return WARN
 
     def to_dict(self) -> dict:
@@ -517,6 +534,7 @@ class Verdict:
             "token": self.token,
             "verdict": self.overall,
             "critical_fails": self.critical_fails,
+            "dev_exit_demoted": self.dev_exit_demoted,
             "rules": [
                 {"rule": r.rule, "status": r.status, "reason": r.reason,
                  "note": r.note}
@@ -665,7 +683,28 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     rc_ex = _f(_rc(rugcheck, "top10_ex_pool_pct"))
     rc_raw = _f(_rc(rugcheck, "top10_raw_pct"))
     if rc_ex is not None:
-        both = f"top-10 ex-pool {rc_ex:.1f}% (RugCheck owners)"
+        # Presentation (FUD review #3): the ex-pool figure alone
+        # misleads when the top wallets carry no labels, because
+        # free data cannot separate exchange custody from
+        # individual holders. When RugCheck tags some top-10
+        # wallets as infrastructure, lead with the share outside
+        # labeled infrastructure; when nothing is labeled, say
+        # so in the reason itself. Banding still uses rc_ex.
+        cohorts = _rc(rugcheck, "top10_cohorts")
+        ex_infra = _f(_rc(rugcheck, "top10_ex_infra_pct"))
+        labeled = _f(_rc(rugcheck, "top10_labeled_pct"))
+        if isinstance(cohorts, dict) and cohorts and labeled:
+            both = (f"top-10 holders outside labeled infrastructure "
+                    f"{ex_infra:.1f}% (ex-pool {rc_ex:.1f}%; "
+                    f"{labeled:.1f}% in labeled pool/locker/burn/"
+                    f"exchange wallets; RugCheck owners)")
+        elif isinstance(cohorts, dict) and cohorts:
+            both = (f"top-10 holders {rc_ex:.1f}% in unlabeled "
+                    f"wallets (free data cannot separate exchange "
+                    f"custody from individual holders; soft rule "
+                    f"for this reason; RugCheck owners)")
+        else:
+            both = f"top-10 ex-pool {rc_ex:.1f}% (RugCheck owners)"
         if gt_top10 is not None:
             both += f"; GT {gt_top10:.1f}% incl. pools (upper bound)"
         elif rc_raw is not None:
@@ -2103,6 +2142,37 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                 "ticker_collision", PASS,
                 f"no Jupiter-verified token shares ticker {symbol} "
                 "(Jupiter token search)"))
+
+    # Dev-exit refinement (dev-exit-refinement-2026-12-05.md,
+    # PROPOSAL): a size-gated dev_already_sold FAIL demotes to
+    # WARN when the token demonstrably distributed and kept
+    # running after the exit. All conditions must hold, from
+    # data already fetched: at least 1,000 holders, at least
+    # $50,000 liquidity, pool at least 24h old, top-10 ex-pool
+    # at most 30%, no critical single-holder fail, and the
+    # launch bundle not FAIL. A fully exited dev cannot dump;
+    # the same exit pattern on a dead or re-concentrated token
+    # stays FAIL (backtest rugs CAR, AnthropicAI and HEHE each
+    # fail at least two conditions). Demotion also caps the
+    # overall verdict at WARN (see Verdict.overall).
+    _by_rule = {r.rule: r for r in v.results}
+    _dev = _by_rule.get("dev_already_sold")
+    if _dev is not None and _dev.status == FAIL:
+        _single = _by_rule.get("single_holder")
+        _bundle = _by_rule.get("bundle_still_held")
+        if (holders_n is not None and holders_n >= 1000
+                and liq_used is not None and liq_used >= 50000
+                and age_h is not None and age_h >= 24
+                and rc_ex is not None and rc_ex <= 30
+                and (_single is None or _single.status != FAIL)
+                and (_bundle is None or _bundle.status != FAIL)):
+            _dev.status = WARN
+            _dev.reason += (
+                "; demoted from fail: dev fully exited, token "
+                "distributed since (holders, liquidity and age "
+                "checks pass; PROPOSAL dev-exit refinement, "
+                "overall verdict capped at warn)")
+            v.dev_exit_demoted = True
 
     # Attach the plain-English note for each rule (RULE_NOTES).
     # Unknowns get one extra sentence so the label never reads
