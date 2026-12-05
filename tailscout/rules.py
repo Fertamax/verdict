@@ -1523,14 +1523,19 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                     f"{launchpad_name}")
             else:
                 detail = (
-                    "this token has no pump.fun launch record, and "
-                    "no other launchpad is identified for it "
+                    "no launchpad is identified for this token "
+                    "and it has no pump.fun launch record; tokens "
+                    "launched before launchpad records existed "
+                    "(for example direct Raydium launches from "
+                    "2021) have no launch record on any launchpad "
                     f"({launch_src}"
                     f"{'; ' + launch_note if launch_note else ''})")
                 resolve = (
-                    "a launchpad identification for this token "
-                    "(Jupiter token record) plus a launch-window "
-                    "record; the other rules still apply")
+                    "nothing for a token launched before "
+                    "launchpad records; for a newer token, a "
+                    "launchpad identification (Jupiter token "
+                    "record) plus a launch-window record; the "
+                    "other rules still apply")
             v.results.append(_unknown(
                 rule_name, "not applicable", detail, resolve))
             return False

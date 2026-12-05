@@ -73,7 +73,6 @@ cache file (--creator-cache) so repeat runs do not burn the free
 
 from __future__ import annotations
 
-import http.client
 import json
 import time
 import urllib.error
@@ -81,13 +80,17 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from .pumpfun_client import (RPC_URL, USER_AGENT, is_other_launchpad)
+from .pumpfun_client import (USER_AGENT, is_other_launchpad)
+from .rpc_config import HELIUS_SIG_CAP, HybridRpc, PUBLIC_SIG_CAP
 
 PUMPDATA_BASE = "https://pumpdata.fun"
 
 # getSignaturesForAddress page cap for the RPC payer fallback:
-# 3 pages x 1000 signatures. Older/busier mints stay unresolved.
-MAX_SIG_PAGES = 3
+# 3 pages x 1000 signatures on the public RPC, 10 pages (10,000)
+# when HELIUS_API_KEY routes calls to Helius (rpc_config.py).
+# Older/busier mints stay unresolved either way.
+MAX_SIG_PAGES = PUBLIC_SIG_CAP // 1000
+MAX_SIG_PAGES_HELIUS = HELIUS_SIG_CAP // 1000
 SIG_PAGE_SIZE = 1000
 
 
@@ -285,16 +288,24 @@ class CreatorClient:
     def __init__(self, timeout: int = 25, retries: int = 2,
                  min_interval: float = 1.0,
                  rpc_min_interval: float = 1.0,
-                 rpc_url: str = RPC_URL,
+                 rpc_url: str | None = None,
                  cache_file: str | None = None,
-                 max_sig_pages: int = MAX_SIG_PAGES):
+                 max_sig_pages: int | None = None):
         self.timeout = timeout
         self.retries = retries
         self.min_interval = min_interval
         self.rpc_min_interval = rpc_min_interval
-        self.rpc_url = rpc_url
+        # Hybrid RPC: Helius primary + public fallback when
+        # HELIUS_API_KEY is set, public only otherwise
+        # (rpc_config.py). The page cap follows the primary.
+        self._rpc_client = HybridRpc(
+            rpc_url, timeout=timeout, retries=retries,
+            min_interval=rpc_min_interval, user_agent=USER_AGENT)
+        self.rpc_url = self._rpc_client.url
         self.cache_file = Path(cache_file) if cache_file else None
-        self.max_sig_pages = max_sig_pages
+        self.max_sig_pages = max_sig_pages or (
+            MAX_SIG_PAGES_HELIUS if self._rpc_client.using_helius
+            else MAX_SIG_PAGES)
         self._mint_cache: dict[str, CreatorData | None] = {}
         self._payer_cache: dict[str, CreatorData | None] = {}
         self._launch_payloads: dict[str, dict] = {}
@@ -357,12 +368,6 @@ class CreatorClient:
             time.sleep(self.min_interval - delta)
         self._last_call = time.monotonic()
 
-    def _rpc_throttle(self) -> None:
-        delta = time.monotonic() - self._last_rpc_call
-        if delta < self.rpc_min_interval:
-            time.sleep(self.rpc_min_interval - delta)
-        self._last_rpc_call = time.monotonic()
-
     # -- pumpdata --------------------------------------------------------
 
     def _pumpdata_get(self, path: str) -> dict | None:
@@ -401,45 +406,16 @@ class CreatorClient:
     # -- Solana RPC fallback ----------------------------------------------
 
     def _rpc(self, method: str, params: list) -> dict | None:
-        payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method,
-                              "params": params}).encode("utf-8")
-        for attempt in range(self.retries):
-            self._rpc_throttle()
-            try:
-                req = urllib.request.Request(
-                    self.rpc_url, data=payload, method="POST",
-                    headers={"Content-Type": "application/json",
-                             "User-Agent": USER_AGENT,
-                             # Some egress proxies truncate keep-alive
-                             # responses (IncompleteRead, 2026-12-05).
-                             "Connection": "close"})
-                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                    body = json.loads(resp.read().decode("utf-8"))
-            except urllib.error.HTTPError as e:
-                self.last_error = f"RPC HTTP {e.code} ({method})"
-                if e.code == 429 and attempt < self.retries - 1:
-                    time.sleep(10 * (attempt + 1))
-                    continue
-                return None
-            except (urllib.error.URLError, TimeoutError, ValueError,
-                    OSError, http.client.HTTPException) as e:
-                # http.client.HTTPException covers IncompleteRead on
-                # large responses (observed live 2026-12-05).
-                self.last_error = f"RPC {type(e).__name__}: {e}"
-                if attempt < self.retries - 1:
-                    time.sleep(2 * (attempt + 1))
-                    continue
-                return None
-            if "error" in body:
-                err = body["error"] or {}
-                self.last_error = (f"RPC error {err.get('code')}: "
-                                   f"{err.get('message')}")
-                if err.get("code") == 429 and attempt < self.retries - 1:
-                    time.sleep(10 * (attempt + 1))
-                    continue
-                return None
-            return body.get("result")
-        return None
+        """One hybrid RPC call (Helius primary, public fallback)."""
+        result = self._rpc_client.call(method, params)
+        self.last_error = self._rpc_client.last_error
+        return result
+
+    def _rpc_via(self) -> str:
+        """Source suffix naming the endpoint that served the RPC
+        figures, or "" when no RPC call has succeeded yet."""
+        label = self._rpc_client.last_source
+        return f" via {label}" if label else ""
 
     def _resolve_payer_rpc(self, mint: str) -> tuple[str | None, str | None]:
         """Oldest-signature fee payer via RPC, capped pagination.
@@ -623,7 +599,8 @@ class CreatorClient:
         if dep is None or dep.get("_http_status") == 404:
             data = CreatorData(
                 mint=mint, payer_wallet=payer,
-                creator_wallet=creator_wallet, source="solana-rpc-payer",
+                creator_wallet=creator_wallet,
+                source="solana-rpc-payer" + self._rpc_via(),
                 note=(f"payer from creation tx ({note}); pumpdata "
                       "deployer record unavailable, count unknown"))
             self._merge_rug_flag(data, rc)
@@ -635,7 +612,8 @@ class CreatorClient:
         data = parse_pumpdata_deployer(
             mint, dep, payer,
             count_this_token=token_only_data is None)
-        data.source = "solana-rpc-payer+pumpdata-deployer"
+        data.source = ("solana-rpc-payer+pumpdata-deployer"
+                       + self._rpc_via())
         data.creator_wallet = creator_wallet
         extra = f"payer from creation tx ({note})"
         if token_only_data is not None:

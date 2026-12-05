@@ -15,6 +15,32 @@ brief, and a web app all run on the same 29-rule engine, with 359
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 2026-12-15). Not submitted yet.
 
+## Screenshots
+
+Captured 2026-12-05 from the current build (29 rules, A2 verdict
+calibration, holders panel, detailed unknown explanations). The
+full desktop and mobile set is in
+`sample_output/readme_screenshots_v2_2026-12-05/`.
+
+A passing check. RAY passes with no trap-class flags found, and
+every figure carries its source.
+
+![Check panel showing a PASS verdict for RAY](docs/screenshots/check-pass-ray.png)
+
+A failing check with reasons. QI fails because the creator
+bought 79.3% at launch and now holds 0%, with the rule result
+and a plain language note on screen.
+
+![Rule results showing a FAIL for QI with reasons](docs/screenshots/check-fail-qi-rules.png)
+
+Trending pools screened through the same 29 rules.
+
+![Trending panel with screened pools](docs/screenshots/trending.png)
+
+The About panel states the method and the honest limits.
+
+![About panel with methodology and honest limits](docs/screenshots/about.png)
+
 ## How it works
 
 1. Fetch Solana new pools and trending pools (CoinGecko Onchain API;
@@ -115,6 +141,22 @@ variables are set.
 
 The key value is never printed, logged, or written into any output
 file. Keep it in `.env` or the environment only.
+
+### Optional Helius RPC (hybrid)
+
+Solana RPC reads (launch-window reconstruction, creator payer
+resolution, holders fallback) run on a hybrid transport: when
+`HELIUS_API_KEY` is set in `.env` or the environment, Helius is the
+primary endpoint and the public mainnet-beta RPC is the automatic
+per-call fallback on failure, timeout, or rate limit; with no key,
+the public RPC serves everything (the hosted Railway service runs
+keyless this way). The retry budget is shared and bounded, the
+signature-scan cap is 10,000 on the Helius path and 3,000 on the
+public path, and result sources name the endpoint that served them
+("via solana-rpc-helius" / "via solana-rpc-public"). A Helius key
+kept in an external vault (for example Muse's Secure Vault)
+cannot be read by this code; local Helius use requires your own
+key in `.env`. The key is never printed, logged, or committed.
 
 ## How RugCheck is used
 
@@ -418,9 +460,10 @@ python3 web/server.py        # or: ./web/run.sh
   stored normally for the rest of the session.
 - Sample API output from the 2026-12-04 live test (BONK check,
   fresh pump.fun check, trending, history) is saved under
-  `sample_output/web_2026-12-04/`. Screenshots are still TODO:
-  capture the Check panel with a live verdict and the Trending
-  panel before submitting.
+  `sample_output/web_2026-12-04/`. Screenshots from the current
+  build are in the Screenshots section above, with the full
+  desktop and mobile set in
+  `sample_output/readme_screenshots_v2_2026-12-05/`.
 
 ## Vetting rules (29 rules)
 
@@ -576,9 +619,11 @@ financial advice.
 
 ## Testing
 
-337 automated tests pass (`python3 -m unittest discover -s tests`),
+359 automated tests pass (`python3 -m unittest discover -s tests`),
 including `tests/test_a2_calibration.py` for the A2 aggregation,
-gates, demotions, and holder cohort split.
+gates, demotions, and holder cohort split, and
+`tests/test_unknown_explanations.py` for the detailed unknown
+explanations.
 A formal whitebox and blackbox test report from 2026-12-05, with
 per-case expected versus actual results against the live site,
 is in [test-report-2026-12-05.md](test-report-2026-12-05.md)

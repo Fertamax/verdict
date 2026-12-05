@@ -25,7 +25,8 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 
-from .pumpfun_client import RPC_URL, USER_AGENT
+from .pumpfun_client import USER_AGENT
+from .rpc_config import HybridRpc
 from .rugcheck_client import RugCheckData
 
 HOLDERS_LIMIT = 20
@@ -228,9 +229,15 @@ def from_rpc(mint: str, largest: list[dict], owners: dict[str, str | None],
 class HoldersClient:
     """Holders fetcher: RugCheck first, Solana RPC fallback. Cached."""
 
-    def __init__(self, rpc_url: str = RPC_URL, timeout: int = 20,
+    def __init__(self, rpc_url: str | None = None, timeout: int = 20,
                  retries: int = 3, min_interval: float = 1.0):
-        self.rpc_url = rpc_url
+        # Hybrid RPC: Helius primary + public fallback when
+        # HELIUS_API_KEY is set, public only otherwise
+        # (rpc_config.py).
+        self._rpc_client = HybridRpc(
+            rpc_url, timeout=timeout, retries=retries,
+            min_interval=min_interval, user_agent=USER_AGENT)
+        self.rpc_url = self._rpc_client.url
         self.timeout = timeout
         self.retries = retries
         self.min_interval = min_interval
@@ -245,41 +252,16 @@ class HoldersClient:
         self._last_call = time.monotonic()
 
     def _rpc(self, method: str, params: list) -> dict | None:
-        """One JSON-RPC call with throttle/retries, or None on failure."""
-        payload = json.dumps({
-            "jsonrpc": "2.0", "id": 1, "method": method, "params": params,
-        }).encode("utf-8")
-        for attempt in range(self.retries):
-            self._throttle()
-            try:
-                req = urllib.request.Request(
-                    self.rpc_url, data=payload, method="POST",
-                    headers={"Content-Type": "application/json",
-                             "User-Agent": USER_AGENT})
-                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                    body = json.loads(resp.read().decode("utf-8"))
-            except urllib.error.HTTPError as e:
-                self.last_error = f"HTTP {e.code} for {method}"
-                if e.code == 429 and attempt < self.retries - 1:
-                    wait = int(e.headers.get("Retry-After", "10") or 10)
-                    time.sleep(min(wait, 60))
-                    continue
-                return None
-            except (urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
-                self.last_error = f"{type(e).__name__}: {e}"
-                if attempt < self.retries - 1:
-                    time.sleep(2 * (attempt + 1))
-                    continue
-                return None
-            if "error" in body:
-                err = body["error"] or {}
-                self.last_error = f"RPC error {err.get('code')}: {err.get('message')}"
-                if err.get("code") == 429 and attempt < self.retries - 1:
-                    time.sleep(10 * (attempt + 1))
-                    continue
-                return None
-            return body.get("result") or {}
-        return None
+        """One hybrid JSON-RPC call, or None on failure.
+
+        Helius primary with public fallback (rpc_config.py); the
+        holders fallback treats an empty result as {} as before.
+        """
+        result = self._rpc_client.call(method, params)
+        self.last_error = self._rpc_client.last_error
+        if result is None:
+            return None
+        return result or {}
 
     def _from_rpc(self, mint: str) -> HoldersData | None:
         largest = self._rpc("getTokenLargestAccounts", [mint])
@@ -302,7 +284,13 @@ class HoldersClient:
                 except (TypeError, KeyError):
                     owner = None
                 owners[addr] = owner if isinstance(owner, str) else None
-        return from_rpc(mint, values, owners, supply_ui)
+        data = from_rpc(mint, values, owners, supply_ui)
+        # Name the endpoint that actually served the figures
+        # ("solana-rpc-helius" / "solana-rpc-public") when a real
+        # call succeeded; mocked/offline paths keep "solana-rpc".
+        if self._rpc_client.last_source:
+            data.source = self._rpc_client.last_source
+        return data
 
     def get(self, mint: str, rugcheck: RugCheckData | None = None) -> HoldersData | None:
         """Holders for a mint (cached), or None when every source failed."""

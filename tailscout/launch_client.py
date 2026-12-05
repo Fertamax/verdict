@@ -14,11 +14,16 @@ Feeds rules 19-20 (dev_already_sold, bundle_still_held):
   covers pump.fun, but Solana has many launchpads (Raydium
   LaunchLab incl. LetsBonk/StonkFun, Meteora DBC, Jupiter Studio).
   When Jupiter identifies a non-pump.fun launchpad, the launch
-  window is rebuilt from public RPC: bounded signature scan to the
-  creation transaction, per-owner token-balance deltas in the
-  creation tx plus txs within 10s of it, current balances via
-  getMultipleAccounts. Bounded (3000-signature cap, 25 window
-  txs) and cached; any failure stays unknown, never guessed.
+  window is rebuilt from Solana RPC (hybrid transport, see
+  rpc_config.py: Helius primary when HELIUS_API_KEY is set,
+  public RPC fallback; public only keyless): bounded signature
+  scan to the creation transaction, per-owner token-balance
+  deltas in the creation tx plus txs within 10s of it, current
+  balances via getMultipleAccounts. Bounded (signature cap
+  10,000 on the Helius path, 3,000 public; 25 window txs) and
+  cached; any failure stays unknown, never guessed. Result
+  sources name the endpoint that served them ("via
+  solana-rpc-helius" / "via solana-rpc-public").
 - Payer's current balance of the mint via Solana RPC
   getTokenAccountsByOwner + getTokenSupply (S2). The payer is the
   deployer address from the launch record (paying wallet, not the
@@ -37,7 +42,6 @@ fabricated.
 
 from __future__ import annotations
 
-import http.client
 import json
 import time
 import urllib.error
@@ -45,14 +49,19 @@ import urllib.request
 from dataclasses import dataclass, field
 
 from .creator_client import PUMPDATA_BASE
-from .pumpfun_client import (RPC_URL, USER_AGENT, is_other_launchpad,
+from .pumpfun_client import (USER_AGENT, is_other_launchpad,
                              is_pumpfun_slug)
+from .rpc_config import HELIUS_SIG_CAP, HybridRpc, PUBLIC_SIG_CAP
 
 # RPC launch-window bounds: signature scan cap and window tx cap.
 # Page size is deliberately small: large RPC responses truncate
 # (IncompleteRead) on some egress paths, observed live 2026-12-05.
+# The page cap follows the endpoint: 3,000 signatures on the
+# public RPC, 10,000 when HELIUS_API_KEY routes calls to Helius
+# (see rpc_config.py). Page size stays 100 either way.
 RPC_SIG_PAGE_SIZE = 100
-RPC_MAX_SIG_PAGES = 30  # 3000 signatures
+RPC_MAX_SIG_PAGES = PUBLIC_SIG_CAP // RPC_SIG_PAGE_SIZE  # 30 pages
+RPC_MAX_SIG_PAGES_HELIUS = HELIUS_SIG_CAP // RPC_SIG_PAGE_SIZE  # 100
 RPC_WINDOW_SECONDS = 10
 RPC_MAX_WINDOW_TXS = 25
 RPC_MAX_BALANCE_ACCOUNTS = 25
@@ -375,12 +384,22 @@ class LaunchClient:
     def __init__(self, timeout: int = 25, retries: int = 3,
                  min_interval: float = 1.0,
                  rpc_min_interval: float = 1.0,
-                 rpc_url: str = RPC_URL):
+                 rpc_url: str | None = None,
+                 max_sig_pages: int | None = None):
         self.timeout = timeout
         self.retries = retries
         self.min_interval = min_interval
         self.rpc_min_interval = rpc_min_interval
-        self.rpc_url = rpc_url
+        # Hybrid RPC: Helius primary + public fallback when
+        # HELIUS_API_KEY is set, public only otherwise
+        # (rpc_config.py). The scan cap follows the primary.
+        self._rpc_client = HybridRpc(
+            rpc_url, timeout=timeout, retries=retries,
+            min_interval=rpc_min_interval, user_agent=USER_AGENT)
+        self.rpc_url = self._rpc_client.url
+        self.max_sig_pages = max_sig_pages or (
+            RPC_MAX_SIG_PAGES_HELIUS if self._rpc_client.using_helius
+            else RPC_MAX_SIG_PAGES)
         self._cache: dict[str, LaunchData | None] = {}
         self._last_call = 0.0
         self._last_rpc_call = 0.0
@@ -392,12 +411,6 @@ class LaunchClient:
         if delta < self.min_interval:
             time.sleep(self.min_interval - delta)
         self._last_call = time.monotonic()
-
-    def _rpc_throttle(self) -> None:
-        delta = time.monotonic() - self._last_rpc_call
-        if delta < self.rpc_min_interval:
-            time.sleep(self.rpc_min_interval - delta)
-        self._last_rpc_call = time.monotonic()
 
     def _fetch_launch_payload(self, mint: str) -> dict | None:
         if self.pumpdata_exhausted:
@@ -425,45 +438,16 @@ class LaunchClient:
         return None
 
     def _rpc(self, method: str, params: list) -> dict | None:
-        payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method,
-                              "params": params}).encode("utf-8")
-        for attempt in range(self.retries):
-            self._rpc_throttle()
-            try:
-                req = urllib.request.Request(
-                    self.rpc_url, data=payload, method="POST",
-                    headers={"Content-Type": "application/json",
-                             "User-Agent": USER_AGENT,
-                             # Some egress proxies truncate keep-alive
-                             # responses (IncompleteRead, 2026-12-05).
-                             "Connection": "close"})
-                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                    body = json.loads(resp.read().decode("utf-8"))
-            except urllib.error.HTTPError as e:
-                self.last_error = f"RPC HTTP {e.code} ({method})"
-                if e.code == 429 and attempt < self.retries - 1:
-                    time.sleep(10 * (attempt + 1))
-                    continue
-                return None
-            except (urllib.error.URLError, TimeoutError, ValueError,
-                    OSError, http.client.HTTPException) as e:
-                # http.client.HTTPException covers IncompleteRead on
-                # large responses (observed live 2026-12-05).
-                self.last_error = f"RPC {type(e).__name__}: {e}"
-                if attempt < self.retries - 1:
-                    time.sleep(2 * (attempt + 1))
-                    continue
-                return None
-            if "error" in body:
-                err = body["error"] or {}
-                self.last_error = (f"RPC error {err.get('code')}: "
-                                   f"{err.get('message')}")
-                if err.get("code") == 429 and attempt < self.retries - 1:
-                    time.sleep(10 * (attempt + 1))
-                    continue
-                return None
-            return body.get("result")
-        return None
+        """One hybrid RPC call (Helius primary, public fallback)."""
+        result = self._rpc_client.call(method, params)
+        self.last_error = self._rpc_client.last_error
+        return result
+
+    def _rpc_via(self) -> str:
+        """Source suffix naming the endpoint that served the RPC
+        figures, or "" when no RPC call has succeeded yet."""
+        label = self._rpc_client.last_source
+        return f" via {label}" if label else ""
 
     def get(self, mint: str, payload: dict | None = None,
             launchpad: str | None = None) -> LaunchData | None:
@@ -506,7 +490,7 @@ class LaunchClient:
         data.supply_ui = supply_ui
         if supply_ui is not None and supply_ui > 0:
             data.dev_current_pct = current_ui / supply_ui * 100.0
-            data.source = ok_source
+            data.source = ok_source + self._rpc_via()
         return data
 
     def _resolve(self, mint: str, payload: dict | None,
@@ -537,7 +521,7 @@ class LaunchClient:
         """
         before: str | None = None
         collected: list[dict] = []
-        for _page in range(RPC_MAX_SIG_PAGES):
+        for _page in range(self.max_sig_pages):
             params: dict = {"limit": RPC_SIG_PAGE_SIZE,
                             "commitment": "confirmed"}
             if before:
@@ -561,7 +545,7 @@ class LaunchClient:
             data.note = (
                 "RPC launch-window reconstruction unavailable: "
                 f"signature history exceeds the "
-                f"{RPC_MAX_SIG_PAGES * RPC_SIG_PAGE_SIZE}-signature "
+                f"{self.max_sig_pages * RPC_SIG_PAGE_SIZE}-signature "
                 f"cap or RPC failed ({self.last_error})")
             return data
         creation_sig = sigs[0].get("signature")
@@ -599,6 +583,7 @@ class LaunchClient:
             if isinstance(supply, dict) else None
         agg = aggregate_launch_window(creation, window, supply_ui)
         data.launch_record_kind = "rpc-window"
+        data.source = "solana-rpc-launch-window" + self._rpc_via()
         data.payer_wallet = agg.get("payer_wallet")
         data.curve_account_excluded = agg.get("curve_account_excluded")
         data.bundle_buyers_first_10s = agg.get("bundle_buyers_first_10s")
