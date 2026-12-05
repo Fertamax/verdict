@@ -378,7 +378,7 @@ python3 web/server.py        # or: ./web/run.sh
   pointer-events none, `prefers-reduced-motion` respected).
   Panels: Check (paste a mint, get the verdict card, key figures,
   rule table, and full memo), Trending (live scout cards), Rules
-  (the 20 published rules), History (SQLite-backed recent checks),
+  (the 21 published rules), History (SQLite-backed recent checks),
   About (methodology, attribution, honest limits).
 - Live app: https://verdict-production-7525f284.up.railway.app
   (Railway, deployed from this repo; the same server serves the
