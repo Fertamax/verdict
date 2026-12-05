@@ -254,7 +254,7 @@ class TestWashChurnRule(unittest.TestCase):
         v = self.ev(churn_dict(sample_n=2, unique_wallets=1,
                                total_volume_usd=5.39))
         self.assertEqual(statuses(v)["wash_churn"], UNKNOWN)
-        self.assertIn("sample too small", reasons(v)["wash_churn"])
+        self.assertIn("sample is too small", reasons(v)["wash_churn"])
 
     def test_too_few_wallets_unknown(self):
         v = self.ev(churn_dict(unique_wallets=4))

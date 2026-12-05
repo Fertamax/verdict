@@ -57,7 +57,9 @@ class TestRuleCount(unittest.TestCase):
         self.assertEqual(len(v.results), 29)
         self.assertEqual(len(RULE_NOTES), 29)
         for r in v.results:
-            self.assertEqual(r.note, RULE_NOTES[r.rule], r.rule)
+            # Unknowns append an open-gap sentence to the note.
+            self.assertTrue(
+                r.note.startswith(RULE_NOTES[r.rule]), r.rule)
 
 
 class TestExtendedControls(unittest.TestCase):

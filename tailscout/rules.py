@@ -511,6 +511,21 @@ class Verdict:
         }
 
 
+def _unknown(rule: str, category: str, detail: str,
+             resolve: str) -> RuleResult:
+    """Build an UNKNOWN result with a detailed explanation.
+
+    Every unknown must say why it is unknown and what data would
+    resolve it, so an unknown never reads as a careless label.
+    Categories: "not applicable", "not published by <source>",
+    "insufficient data", "source unavailable". The reason format
+    is "<category>: <detail>. What would resolve this: <resolve>".
+    """
+    return RuleResult(
+        rule, UNKNOWN,
+        f"{category}: {detail}. What would resolve this: {resolve}")
+
+
 def _f(value) -> float | None:
     try:
         return float(value)
@@ -621,7 +636,13 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
         elif revoked is False:
             v.results.append(RuleResult(key, FAIL, f"{label} ACTIVE (dev can {'print tokens' if key == 'mint_authority' else 'freeze wallets'}){src}"))
         else:
-            v.results.append(RuleResult(key, UNKNOWN, f"{label} field missing in GT token info and Jupiter audit"))
+            v.results.append(_unknown(
+                key, "not published by GeckoTerminal or Jupiter",
+                f"the {label} field is missing from both the "
+                "GeckoTerminal token info and the Jupiter audit, so "
+                "whether the authority was revoked cannot be read",
+                f"the {label} field from either source, or a direct "
+                "read of the mint account on Solana RPC"))
 
     # 3. Top-10 holder concentration (solcheck: <=15 pass, 15-30 warn, >30 fail)
     # Prefer RugCheck ex-pool figure; fall back to GT upper bound.
@@ -644,7 +665,15 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     elif gt_top10 is None:
         jup_top10 = _f(_rc(jupiter, "top_holders_pct"))
         if jup_top10 is None:
-            v.results.append(RuleResult("top10_holders", UNKNOWN, "holder distribution missing (GT, RugCheck and Jupiter publish none)"))
+            v.results.append(_unknown(
+                "top10_holders",
+                "not published by GeckoTerminal, RugCheck or Jupiter",
+                "no holder distribution figure is available from any "
+                "of the three sources, so the share held by the 10 "
+                "biggest wallets cannot be measured",
+                "a top-10 holder percentage from RugCheck holder "
+                "data, GeckoTerminal token info, or the Jupiter "
+                "audit"))
         elif jup_top10 > 30:
             v.results.append(RuleResult("top10_holders", FAIL, f"top-10 holders {jup_top10:.1f}% (>30%; Jupiter audit, may include pools)"))
         elif jup_top10 > 15:
@@ -671,7 +700,15 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
         dev = _f(_rc(jupiter, "dev_balance_pct"))
         dev_src = " (Jupiter audit)"
     if dev is None:
-        v.results.append(RuleResult("dev_holding", UNKNOWN, "developer holding not published (GT, RugCheck and Jupiter publish none)"))
+        v.results.append(_unknown(
+            "dev_holding",
+            "not published by GeckoTerminal, RugCheck or Jupiter",
+            "none of the three sources publishes the creator "
+            "wallet's current share, so how much the dev still "
+            "holds cannot be measured",
+            "a developer holding percentage from GeckoTerminal "
+            "token info, the RugCheck creator balance, or the "
+            "Jupiter audit"))
     elif dev > 10:
         v.results.append(RuleResult("dev_holding", FAIL, f"dev holds {dev:.1f}% (>10%){dev_src}"))
     elif dev > 3:
@@ -682,7 +719,12 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     # 5. Liquidity floor (solcheck yellow < $10k post-migration; Elysium floor $1k)
     reserve = _f(pool.get("reserve_in_usd"))
     if reserve is None:
-        v.results.append(RuleResult("liquidity", UNKNOWN, "reserve_in_usd missing"))
+        v.results.append(_unknown(
+            "liquidity", "not published by GeckoTerminal",
+            "the pool record carries no reserve_in_usd figure, so "
+            "the dollar size of the trading pool cannot be read",
+            "a reserve_in_usd value on the GeckoTerminal pool "
+            "record"))
     elif reserve < 1000:
         v.results.append(RuleResult("liquidity", FAIL, f"liquidity ${reserve:,.0f} (< $1,000 floor)"))
     elif reserve < 10000:
@@ -700,7 +742,13 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
         except ValueError:
             age_h = None
     if age_h is None:
-        v.results.append(RuleResult("pool_age", UNKNOWN, "pool_created_at missing/unparseable"))
+        v.results.append(_unknown(
+            "pool_age", "not published by GeckoTerminal",
+            "the pool record has no readable pool_created_at "
+            "timestamp, so how long the pool has existed cannot "
+            "be computed",
+            "a valid pool_created_at timestamp on the "
+            "GeckoTerminal pool record"))
     elif age_h < 1:
         v.results.append(RuleResult("pool_age", WARN, f"pool age {age_h:.1f}h (< 1h)"))
     else:
@@ -710,7 +758,14 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     tx = (pool.get("transactions") or {}).get("h24") or {}
     buys, sells = _f(tx.get("buys")), _f(tx.get("sells"))
     if buys is None or sells is None or sells == 0:
-        v.results.append(RuleResult("buy_sell_ratio", UNKNOWN, "h24 buys/sells missing or sells=0"))
+        v.results.append(_unknown(
+            "buy_sell_ratio", "insufficient data",
+            "the 24-hour buy and sell counts are missing or the "
+            "sell count is zero, so a buy to sell ratio cannot "
+            "be computed (a token with no sells yet has no ratio, "
+            "which is different from a healthy one)",
+            "24-hour transaction counts with at least one sell, "
+            "from the GeckoTerminal pool record"))
     else:
         ratio = buys / sells
         if ratio > 8:
@@ -728,15 +783,25 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     if lp is None:
         markets_n = _rc(rugcheck, "markets_count")
         if rugcheck is not None and markets_n == 0:
-            lp_reason = ("LP lock % not published: RugCheck lists no "
-                         "markets for this token and GT has no LP-lock "
-                         "field (checked, source publishes none)")
+            lp_reason = ("not published by RugCheck: RugCheck lists "
+                         "no markets for this token and GeckoTerminal "
+                         "has no LP-lock field, so the locked share "
+                         "cannot be read. What would resolve this: "
+                         "RugCheck market data for this token, or an "
+                         "LP-lock figure in the token info")
         elif rugcheck is None:
-            lp_reason = ("LP lock % unavailable (RugCheck fetch failed; "
-                         "GT has no LP-lock field)")
+            lp_reason = ("source unavailable: the RugCheck fetch "
+                         "failed and GeckoTerminal has no LP-lock "
+                         "field, so the locked share cannot be read. "
+                         "What would resolve this: a successful "
+                         "RugCheck report for this token")
         else:
-            lp_reason = ("LP lock % unavailable (RugCheck markets carry "
-                         "no LP-lock figure; GT has no LP-lock field)")
+            lp_reason = ("not published by RugCheck: the RugCheck "
+                         "markets carry no LP-lock figure and "
+                         "GeckoTerminal has no LP-lock field, so the "
+                         "locked share cannot be read. What would "
+                         "resolve this: an LP-lock figure on a "
+                         "RugCheck market or in the token info")
         v.results.append(RuleResult("lp_locked", UNKNOWN, lp_reason))
     elif lp < 50:
         # Age-aware wording only (bands unchanged): established
@@ -760,17 +825,24 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     # 9. Token-2022 extensions (R5/R1), mint account via Solana RPC.
     program = _mf(mint, "program")
     if mint is None or program is None:
-        v.results.append(RuleResult(
-            "token2022_extensions", UNKNOWN,
-            "mint account not fetched (Solana RPC unavailable or --no-rpc)"))
+        v.results.append(_unknown(
+            "token2022_extensions", "source unavailable",
+            "the mint account was not fetched (Solana RPC "
+            "unavailable or the check ran with --no-rpc), so the "
+            "token program and its extensions cannot be read",
+            "a successful Solana RPC read of the mint account"))
     elif program == "spl-token":
         v.results.append(RuleResult(
             "token2022_extensions", PASS,
             "classic SPL Token mint (no Token-2022 extensions; Solana RPC)"))
     elif program != "token-2022":
-        v.results.append(RuleResult(
-            "token2022_extensions", UNKNOWN,
-            f"mint owned by unexpected program {program}"))
+        v.results.append(_unknown(
+            "token2022_extensions", "insufficient data",
+            f"the mint is owned by program {program}, which is "
+            "neither the classic SPL Token program nor Token-2022, "
+            "so the extension checks cannot be applied",
+            "a mint owned by the SPL Token or Token-2022 program, "
+            "or support for this token program"))
     else:
         fails: list[str] = []
         if _mf(mint, "permanent_delegate"):
@@ -820,9 +892,13 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     if isinstance(earliest_ts, (int, float)) and earliest_ts > 0:
         earliest_days = (earliest_ts - now.timestamp()) / 86400
     if lp is None:
-        v.results.append(RuleResult(
-            "lp_lock_quality", UNKNOWN,
-            "LP lock quality unavailable (RugCheck LP data missing)"))
+        v.results.append(_unknown(
+            "lp_lock_quality", "not published by RugCheck",
+            "the LP locked percentage itself is missing, so the "
+            "quality of the lock (burned, time-locked, or expired) "
+            "cannot be assessed",
+            "RugCheck LP lock data for this token, the same "
+            "figure the lp_locked rule needs"))
     elif lp < 50:
         v.results.append(RuleResult(
             "lp_lock_quality", FAIL,
@@ -835,9 +911,14 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
             f"({soon_usd / locked_usd * 100:.0f}% > 25% PROPOSAL materiality; "
             "RugCheck lockers)"))
     elif not lockers_present and burned is None:
-        v.results.append(RuleResult(
-            "lp_lock_quality", UNKNOWN,
-            "lockers/burn data absent, lock quality unverifiable"))
+        v.results.append(_unknown(
+            "lp_lock_quality", "not published by RugCheck",
+            "an LP lock percentage exists but RugCheck publishes "
+            "no locker or burn breakdown for this token, so "
+            "whether the lock is burned, time-locked, or already "
+            "expired cannot be verified",
+            "RugCheck locker records or a burned-LP percentage "
+            "for this token"))
     elif lp >= 90 and burned is not None and burned >= 0.9 * lp:
         v.results.append(RuleResult(
             "lp_lock_quality", PASS,
@@ -870,9 +951,13 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     # currentHolding as % of supply. Bands are PROPOSAL thresholds.
     insider = _f(_rc(rugcheck, "insider_total_pct"))
     if insider is None:
-        v.results.append(RuleResult(
-            "insider_network", UNKNOWN,
-            "insider network data unavailable (RugCheck field absent)"))
+        v.results.append(_unknown(
+            "insider_network", "not published by RugCheck",
+            "the RugCheck report carries no insider network "
+            "figure for this token, so clustered-wallet holdings "
+            "cannot be measured",
+            "an insiderNetworks figure in the RugCheck report "
+            "for this token"))
     elif insider > 100:
         # Above 100% cannot be a share of supply: RugCheck network
         # accounting overlaps (majors read 116-478% in the
@@ -903,9 +988,13 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     # 12. Mutable metadata (R7), RugCheck tokenMeta.mutable.
     mutable = _rc(rugcheck, "metadata_mutable")
     if not isinstance(mutable, bool):
-        v.results.append(RuleResult(
-            "mutable_metadata", UNKNOWN,
-            "metadata mutability unavailable (RugCheck tokenMeta absent)"))
+        v.results.append(_unknown(
+            "mutable_metadata", "not published by RugCheck",
+            "the RugCheck report has no tokenMeta section for "
+            "this token, so whether the name, symbol, and image "
+            "can still be changed cannot be read",
+            "a tokenMeta mutability flag in the RugCheck report "
+            "for this token"))
     elif mutable:
         v.results.append(RuleResult(
             "mutable_metadata", WARN,
@@ -922,9 +1011,13 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     vol_raw = pool.get("volume_usd")
     vol_h24 = _f(vol_raw.get("h24")) if isinstance(vol_raw, dict) else _f(vol_raw)
     if vol_h24 is None or reserve is None or reserve <= 0:
-        v.results.append(RuleResult(
-            "wash_proxy", UNKNOWN,
-            "24h volume or liquidity missing, turnover unverifiable"))
+        v.results.append(_unknown(
+            "wash_proxy", "insufficient data",
+            "the 24-hour volume or the pool liquidity figure is "
+            "missing or zero, so the volume-to-liquidity turnover "
+            "cannot be computed",
+            "a 24-hour volume figure and a positive pool reserve "
+            "from the GeckoTerminal pool record"))
     else:
         turnover = vol_h24 / reserve
         partial = " (pool <24h: partial window)" if age_h is not None and age_h < 24 else ""
@@ -950,10 +1043,14 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     near = _rc(rugcheck, "near_single_sided_pools") or []
     market_pubkeys = _rc(rugcheck, "market_pubkeys") or []
     if (rugcheck is None or not pool_addr) and dexscreener is None:
-        v.results.append(RuleResult(
-            "single_sided_pool", UNKNOWN,
-            "per-side pool reserves unavailable (RugCheck markets "
-            "missing, no DexScreener pair)"))
+        v.results.append(_unknown(
+            "single_sided_pool",
+            "not published by RugCheck or DexScreener",
+            "RugCheck markets are missing and no DexScreener "
+            "pair was fetched, so the reserves on each side of "
+            "the pool cannot be read",
+            "per-side reserve figures from RugCheck markets or "
+            "a matching DexScreener pair"))
     elif pool_addr in single:
         v.results.append(RuleResult(
             "single_sided_pool", FAIL,
@@ -989,10 +1086,15 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                 f"quote ${ds_quote:,.0f}; DexScreener pair reserves, "
                 "RugCheck markets do not cover this pool)"))
     else:
-        v.results.append(RuleResult(
-            "single_sided_pool", UNKNOWN,
-            "evaluated pool not in RugCheck markets and no matching "
-            "DexScreener pair, side reserves unverifiable"))
+        v.results.append(_unknown(
+            "single_sided_pool",
+            "not published by RugCheck or DexScreener",
+            "the evaluated pool is not listed in RugCheck "
+            "markets and no DexScreener pair matches its "
+            "address, so the reserves on each side cannot be "
+            "verified",
+            "RugCheck market coverage of this pool, or a "
+            "DexScreener pair with the same pool address"))
 
     # Shared burned-cover test (mirrors lp_lock_quality PASS logic):
     # burned LP has no lock permissions and no pull provenance risk.
@@ -1068,26 +1170,37 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                 f"read on-chain{recip_note}{cancelled_note}; "
                 "Solana RPC locker accounts)"))
         elif lk_active == 0 and lk_done > 0 and lk_unverified == 0:
-            v.results.append(RuleResult(
-                "lp_lock_permissions", UNKNOWN,
-                "all listed locks are already cancelled or fully "
-                "unlocked on-chain, no active lock permissions to "
-                "assess (Solana RPC locker accounts)"))
+            v.results.append(_unknown(
+                "lp_lock_permissions", "insufficient data",
+                "every listed lock is already cancelled or fully "
+                "unlocked on-chain, so there is no active lock "
+                "whose cancel or recipient-change permissions "
+                "could be assessed (Solana RPC locker accounts "
+                "were read)",
+                "an active lock account for this token, or a "
+                "future lock that is still in force"))
         else:
-            v.results.append(RuleResult(
-                "lp_lock_permissions", UNKNOWN,
-                f"lock permissions verified for {lk_active} active "
-                f"lock(s) on-chain, but {lk_unverified} lock(s) could "
-                f"not be read (unknown locker program, closed account, "
-                f"or layout guard failed), so permissions cannot be "
-                f"fully verified{cancelled_note}"))
+            v.results.append(_unknown(
+                "lp_lock_permissions", "insufficient data",
+                f"lock permissions were verified for {lk_active} "
+                f"active lock(s) on-chain, but {lk_unverified} "
+                f"lock(s) could not be read (unknown locker "
+                f"program, closed account, or layout guard "
+                f"failed), so permissions cannot be fully "
+                f"verified{cancelled_note}",
+                "readable lock accounts for every listed lock, "
+                "from a supported locker program layout"))
     elif locker is not None and lk_aggregates > 0:
-        v.results.append(RuleResult(
-            "lp_lock_permissions", UNKNOWN,
-            "Raydium locker entries are per-market LP aggregates "
-            "(key is the LP mint, no lock account exists to read), "
-            "lock permissions unverifiable (Solana RPC locker "
-            "accounts checked)"))
+        v.results.append(_unknown(
+            "lp_lock_permissions", "not applicable",
+            "the Raydium locker entries for this token are "
+            "per-market LP aggregates keyed by the LP mint, and "
+            "no lock account exists on-chain to read, so there "
+            "are no lock permissions to verify (Solana RPC "
+            "locker accounts were checked)",
+            "nothing: this lock type has no permission flags; "
+            "the lock percentage itself is covered by the "
+            "lp_locked and lp_lock_quality rules"))
     elif lockers_present:
         if cliff is not None and cliff > 50:
             v.results.append(RuleResult(
@@ -1098,17 +1211,24 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                 f"by the source (locker types: {types_txt})"))
         else:
             cliff_txt = f"{cliff:.0f}%" if cliff is not None else "unknown"
-            v.results.append(RuleResult(
-                "lp_lock_permissions", UNKNOWN,
-                f"checked RugCheck lockers (types: {types_txt}; cliff "
-                f"share {cliff_txt}): cancel/recipient-change "
-                f"permissions are not published by the source, so this "
-                f"cannot be verified from public data"))
+            v.results.append(_unknown(
+                "lp_lock_permissions", "not published by RugCheck",
+                f"the RugCheck lockers were checked (types: "
+                f"{types_txt}; cliff share {cliff_txt}), but "
+                f"cancel and recipient-change permissions are "
+                f"not published by the source, so whether the "
+                f"lock can be revoked cannot be verified from "
+                f"public data",
+                "readable on-chain lock accounts (Jupiter Lock "
+                "or Streamflow layouts) for this token"))
     else:
-        v.results.append(RuleResult(
-            "lp_lock_permissions", UNKNOWN,
-            "no locker data published for this token, lock permissions "
-            "unverifiable"))
+        v.results.append(_unknown(
+            "lp_lock_permissions", "not published by RugCheck",
+            "no locker data is published for this token, so "
+            "whether any LP lock can be cancelled or have its "
+            "recipient changed cannot be verified",
+            "locker records in the RugCheck report, or readable "
+            "on-chain lock accounts"))
 
     # 16. Pool provenance (round 2): launchpad graduation vs manual.
     if curve_stage == "graduated":
@@ -1126,9 +1246,13 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
             f"launchpad graduation ({_rc(jupiter, 'launchpad')}; "
             "Jupiter token record)"))
     elif curve_stage == "on_curve":
-        v.results.append(RuleResult(
-            "pool_provenance", UNKNOWN,
-            "still on bonding curve, no AMM pool provenance yet"))
+        v.results.append(_unknown(
+            "pool_provenance", "not applicable",
+            "the token is still on the pump.fun bonding curve, "
+            "so no AMM trading pool exists yet and there is no "
+            "pool origin to assess",
+            "the token graduating from the bonding curve, after "
+            "which the created pool can be checked"))
     elif curve_stage == "not_pumpfun" and lp is not None and lp < 90:
         v.results.append(RuleResult(
             "pool_provenance", WARN,
@@ -1136,30 +1260,47 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
             f"and LP locked {lp:.1f}% (<90%), manual-pool risk "
             "(Dexsnipe: 68% of hand-opened pools fully withdrawn)"))
     elif curve_stage == "not_pumpfun" and lp is not None:
-        v.results.append(RuleResult(
-            "pool_provenance", UNKNOWN,
-            f"provenance unverifiable (not a pump.fun graduation; LP "
-            f"locked {lp:.1f}% but pool origin unknown)"))
+        v.results.append(_unknown(
+            "pool_provenance", "insufficient data",
+            f"the token is not a pump.fun graduation and its "
+            f"LP is locked {lp:.1f}%, but no source records "
+            f"whether the pool came from a launchpad graduation "
+            f"or was opened by hand",
+            "a launchpad record for this token (Jupiter token "
+            "record) or a graduation event on-chain"))
     else:
-        v.results.append(RuleResult(
-            "pool_provenance", UNKNOWN,
-            "pool provenance unverifiable (curve stage / LP data missing)"))
+        v.results.append(_unknown(
+            "pool_provenance", "insufficient data",
+            "the bonding-curve stage and the LP lock figure "
+            "are both missing, so where the pool came from "
+            "cannot be determined",
+            "a curve-stage read from Solana RPC or an LP lock "
+            "figure from RugCheck"))
 
     # 17. Token-2022 latent authorities (round 2): benign current
     # state + live set-authority = dangerous state can be switched
     # on later. Active dangerous states belong to rule 9.
     if mint is None or program is None:
-        v.results.append(RuleResult(
-            "token2022_latent_authority", UNKNOWN,
-            "mint account not fetched (Solana RPC unavailable or --no-rpc)"))
+        v.results.append(_unknown(
+            "token2022_latent_authority", "source unavailable",
+            "the mint account was not fetched (Solana RPC "
+            "unavailable or the check ran with --no-rpc), so "
+            "switched-off dangerous features with a live "
+            "authority cannot be read",
+            "a successful Solana RPC read of the mint account"))
     elif program == "spl-token":
         v.results.append(RuleResult(
             "token2022_latent_authority", PASS,
             "classic SPL Token mint (no Token-2022 extensions; Solana RPC)"))
     elif program != "token-2022":
-        v.results.append(RuleResult(
-            "token2022_latent_authority", UNKNOWN,
-            f"mint owned by unexpected program {program}"))
+        v.results.append(_unknown(
+            "token2022_latent_authority", "insufficient data",
+            f"the mint is owned by program {program}, which is "
+            "neither the classic SPL Token program nor "
+            "Token-2022, so latent-authority checks cannot be "
+            "applied",
+            "a mint owned by the SPL Token or Token-2022 "
+            "program, or support for this token program"))
     else:
         ext_names = _mf(mint, "extensions") or []
         latents: list[str] = []
@@ -1203,9 +1344,14 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                  if isinstance(grads, (int, float))
                  and not isinstance(grads, bool) else "")
     if creator is None:
-        v.results.append(RuleResult(
-            "creator_history", UNKNOWN,
-            "creator history not fetched (--no-creator or client absent)"))
+        v.results.append(_unknown(
+            "creator_history", "source unavailable",
+            "creator history was not fetched (the check ran "
+            "with --no-creator or the creator client is "
+            "absent), so the paying wallet's prior launches "
+            "were not counted",
+            "a creator-history fetch from pumpdata or "
+            "RugCheck for this token"))
     elif prior_rug is True:
         rug_src = _rc(creator, "prior_rug_source")
         if isinstance(rug_src, str) and rug_src.startswith("rugcheck"):
@@ -1262,12 +1408,15 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                     f"{jup_label} (0-5 band)"))
         else:
             note = _rc(creator, "note")
-            v.results.append(RuleResult(
-                "creator_history", UNKNOWN,
-                f"not applicable or unavailable: no pump.fun launch "
-                f"record for this token and no Jupiter dev-mint count "
-                f"(payer {payer_short}; {creator_src}"
-                f"{'; ' + note if note else ''})"))
+            v.results.append(_unknown(
+                "creator_history", "not applicable",
+                f"this token has no pump.fun launch record and "
+                f"Jupiter publishes no dev-mint count for it, "
+                f"so the paying wallet's launch history cannot "
+                f"be counted (payer {payer_short}; {creator_src}"
+                f"{'; ' + note if note else ''})",
+                "a pump.fun launch record for this token, or a "
+                "Jupiter audit dev-mint count"))
     elif prior >= 20:
         v.results.append(RuleResult(
             "creator_history", FAIL,
@@ -1294,23 +1443,35 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     def _launch_gate(rule_name: str) -> bool:
         """Append UNKNOWN and return False when launch data unusable."""
         if launch is None:
-            v.results.append(RuleResult(
-                rule_name, UNKNOWN,
-                "launch data not fetched (--no-launch or client absent)"))
+            v.results.append(_unknown(
+                rule_name, "source unavailable",
+                "launch data was not fetched (the check ran "
+                "with --no-launch or the launch client is "
+                "absent), so launch-window buying cannot be "
+                "assessed",
+                "a launch-record fetch from pumpdata for this "
+                "token"))
             return False
         if is_launch is not True:
-            v.results.append(RuleResult(
-                rule_name, UNKNOWN,
-                "not applicable: this token has no pump.fun launch "
-                "record, and launch-bundle checks only apply to "
-                f"pump.fun launches ({launch_src}"
-                f"{'; ' + launch_note if launch_note else ''})"))
+            v.results.append(_unknown(
+                rule_name, "not applicable",
+                "this token has no pump.fun launch record, and "
+                "launch-bundle checks only apply to pump.fun "
+                f"launches ({launch_src}"
+                f"{'; ' + launch_note if launch_note else ''})",
+                "nothing: tokens launched outside pump.fun have "
+                "no launch-bundle record; the other 27 rules "
+                "still apply"))
             return False
         if settling:
-            v.results.append(RuleResult(
-                rule_name, UNKNOWN,
-                "launch data still settling (first buyers still "
-                f"moving; {launch_src})"))
+            v.results.append(_unknown(
+                rule_name, "insufficient data",
+                "the launch data is still settling because "
+                "the first buyers are still moving, so the "
+                f"launch-window figures are not final yet "
+                f"({launch_src})",
+                "re-checking after the launch window settles, "
+                "when pumpdata reports final figures"))
             return False
         return True
 
@@ -1323,15 +1484,24 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
         initial = _f(_rc(launch, "dev_initial_share_pct"))
         current = _f(_rc(launch, "dev_current_pct"))
         if initial is None:
-            v.results.append(RuleResult(
-                "dev_already_sold", UNKNOWN,
-                "dev launch buy not identifiable (payer not the top "
-                f"buyer / not in bundle wallet list; {launch_src})"))
+            v.results.append(_unknown(
+                "dev_already_sold", "insufficient data",
+                "the dev's launch buy cannot be identified "
+                "because the paying wallet is not the top "
+                "buyer and does not appear in the bundle "
+                f"wallet list ({launch_src}), so there is no "
+                "launch share to compare against",
+                "a launch record that identifies the paying "
+                "wallet's buy in the launch window"))
         elif current is None:
-            v.results.append(RuleResult(
-                "dev_already_sold", UNKNOWN,
-                f"dev bought {initial:.1f}% at launch but current "
-                f"payer balance unavailable ({launch_src})"))
+            v.results.append(_unknown(
+                "dev_already_sold", "source unavailable",
+                f"the dev bought {initial:.1f}% at launch, but "
+                f"the paying wallet's current balance could "
+                f"not be read ({launch_src}), so how much was "
+                f"sold cannot be computed",
+                "a successful Solana RPC balance read for the "
+                "paying wallet"))
         elif initial <= 0:
             v.results.append(RuleResult(
                 "dev_already_sold", PASS,
@@ -1387,10 +1557,14 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
         concentrated = ((buyers_n is not None and buyers_n <= 5)
                         or dev_exited)
         if hold_now is None:
-            v.results.append(RuleResult(
-                "bundle_still_held", UNKNOWN,
-                "launching wallets' current holding unavailable "
-                f"({launch_src})"))
+            v.results.append(_unknown(
+                "bundle_still_held", "source unavailable",
+                "the launching wallets' current combined "
+                f"holding could not be read ({launch_src}), "
+                "so how much of the launch bundle is still "
+                "held cannot be computed",
+                "a launch record with the launching wallets' "
+                "current holding, from pumpdata"))
         elif hold_now >= 25 and concentrated:
             why = ("dev has exited" if dev_exited
                    else f"only {buyers_n} launch buyers")
@@ -1444,23 +1618,34 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     churn_vol = _f(_rc(trades, "total_volume_usd"))
     rapid = _f(_rc(trades, "rapid_share_pct"))
     if trades is None:
-        v.results.append(RuleResult(
-            "wash_churn", UNKNOWN,
-            "sampled pool trades not fetched (--no-trades or client "
-            "absent); per-wallet churn unverifiable"))
+        v.results.append(_unknown(
+            "wash_churn", "source unavailable",
+            "the sampled pool trades were not fetched (the "
+            "check ran with --no-trades or the trades client "
+            "is absent), so per-wallet rapid round trips "
+            "cannot be measured",
+            "a sampled-trades fetch from GeckoTerminal for "
+            "this pool"))
     elif (churn_n is None or churn_n < 30 or churn_wallets is None
           or churn_wallets < 5 or churn_vol is None or churn_vol < 50
           or rapid is None):
-        v.results.append(RuleResult(
-            "wash_churn", UNKNOWN,
-            f"sample too small to judge churn (sampled "
-            f"{churn_n if churn_n is not None else '?'} trades, "
-            f"{churn_wallets if churn_wallets is not None else '?'} "
-            f"wallets, ${churn_vol:,.0f} volume; need >=30 trades, "
-            f">=5 wallets, >=$50; GeckoTerminal sampled trades)"
-            if churn_vol is not None else
-            "sampled trades carry no usable volume, churn "
-            "unverifiable (GeckoTerminal sampled trades)"))
+        v.results.append(_unknown(
+            "wash_churn", "insufficient data",
+            (f"the trade sample is too small to judge churn "
+             f"(sampled {churn_n if churn_n is not None else '?'} "
+             f"trades, {churn_wallets if churn_wallets is not None else '?'} "
+             f"wallets, ${churn_vol:,.0f} volume; the minimum "
+             f"sample is 30 trades, 5 wallets, and $50 of "
+             f"volume, because a handful of trades cannot "
+             f"distinguish bots from normal trading; "
+             f"GeckoTerminal sampled trades)"
+             if churn_vol is not None else
+             "the sampled trades carry no usable volume "
+             "figures, so churn cannot be measured "
+             "(GeckoTerminal sampled trades)"),
+            "more trading activity in this pool, so a later "
+            "check can sample at least 30 trades from at "
+            "least 5 wallets"))
     else:
         matched = _f(_rc(trades, "matched_share_pct"))
         both = _f(_rc(trades, "both_sides_share_pct"))
@@ -1496,17 +1681,26 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     # on PYUSD (confidential + mint close authority) and TSLAx
     # (scaled UI amount + confidential).
     if mint is None or program is None:
-        v.results.append(RuleResult(
-            "token2022_extended_controls", UNKNOWN,
-            "mint account not fetched (Solana RPC unavailable or --no-rpc)"))
+        v.results.append(_unknown(
+            "token2022_extended_controls", "source unavailable",
+            "the mint account was not fetched (Solana RPC "
+            "unavailable or the check ran with --no-rpc), so "
+            "issuer controls such as confidential transfers "
+            "or a mint close authority cannot be read",
+            "a successful Solana RPC read of the mint account"))
     elif program == "spl-token":
         v.results.append(RuleResult(
             "token2022_extended_controls", PASS,
             "classic SPL Token mint (no Token-2022 extensions; Solana RPC)"))
     elif program != "token-2022":
-        v.results.append(RuleResult(
-            "token2022_extended_controls", UNKNOWN,
-            f"mint owned by unexpected program {program}"))
+        v.results.append(_unknown(
+            "token2022_extended_controls", "insufficient data",
+            f"the mint is owned by program {program}, which "
+            "is neither the classic SPL Token program nor "
+            "Token-2022, so issuer-control checks cannot be "
+            "applied",
+            "a mint owned by the SPL Token or Token-2022 "
+            "program, or support for this token program"))
     else:
         controls: list[str] = []
         if _mf(mint, "confidential_transfer"):
@@ -1542,10 +1736,14 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     # "Single holder ownership" risk). PROPOSAL bands.
     top1 = _f(_rc(rugcheck, "top1_ex_pool_pct"))
     if top1 is None:
-        v.results.append(RuleResult(
-            "single_holder", UNKNOWN,
-            "single-holder share unavailable (RugCheck topHolders "
-            "missing or all pool accounts)"))
+        v.results.append(_unknown(
+            "single_holder", "not published by RugCheck",
+            "the RugCheck topHolders list is missing, or "
+            "every listed account is a trading pool, so the "
+            "largest single non-pool holder cannot be "
+            "identified",
+            "a RugCheck topHolders list with at least one "
+            "non-pool account"))
     elif top1 > 25:
         v.results.append(RuleResult(
             "single_holder", FAIL,
@@ -1579,10 +1777,16 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
         if isinstance(rc_holders, (int, float)) and not isinstance(rc_holders, bool) and rc_holders > 0:
             holders_n, holders_src = int(rc_holders), "RugCheck"
     if holders_n is None:
-        v.results.append(RuleResult(
-            "holder_count", UNKNOWN,
-            "holder count not published (GT, Jupiter and RugCheck "
-            "publish none)"))
+        v.results.append(_unknown(
+            "holder_count",
+            "not published by GeckoTerminal, Jupiter or RugCheck",
+            "none of the three sources publishes a holder "
+            "count for this token (RugCheck reports zero for "
+            "unindexed tokens, which means unpublished, not "
+            "zero holders), so the size of the holder base "
+            "cannot be measured",
+            "a holder count from GeckoTerminal token info, "
+            "the Jupiter token record, or RugCheck"))
     elif holders_n < 25:
         # Age gate (Option A2, PROPOSAL; Jupiter-style age
         # conditioning): a pool under 24h old cannot have grown a
@@ -1618,10 +1822,14 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     liq_src = ("Jupiter total liquidity" if total_liq is not None
                else "evaluated pool reserve; GeckoTerminal")
     if liq_used is None or mcap is None or mcap <= 0:
-        v.results.append(RuleResult(
-            "liquidity_ratio", UNKNOWN,
-            "market cap / FDV or liquidity missing, liquidity "
-            "ratio unverifiable"))
+        v.results.append(_unknown(
+            "liquidity_ratio", "insufficient data",
+            "the market cap or fully diluted value, or the "
+            "liquidity figure itself, is missing, so "
+            "liquidity as a share of market value cannot be "
+            "computed",
+            "a market cap or FDV figure plus a liquidity "
+            "figure, from GeckoTerminal or Jupiter"))
     else:
         ratio_pct = liq_used / mcap * 100.0
         if ratio_pct < 1:
@@ -1647,15 +1855,23 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                     if isinstance(lp_providers, (int, float))
                     and not isinstance(lp_providers, bool) else None)
     if rugcheck is None or lp_providers is None:
-        v.results.append(RuleResult(
-            "lp_providers", UNKNOWN,
-            "LP provider count unavailable (RugCheck field absent)"))
+        v.results.append(_unknown(
+            "lp_providers", "not published by RugCheck",
+            "the RugCheck report carries no LP provider "
+            "count for this token, so how many wallets "
+            "supply the pool cannot be measured",
+            "a totalLPProviders figure in the RugCheck "
+            "report for this token"))
     elif _rc(rugcheck, "markets_count") == 0 or lp_providers == 0:
-        v.results.append(RuleResult(
-            "lp_providers", UNKNOWN,
+        v.results.append(_unknown(
+            "lp_providers", "not published by RugCheck",
             "RugCheck reports no LP providers for this token "
-            "(unindexed or CLMM pools; checked, source publishes "
-            "no usable count)"))
+            "because the token is unindexed or trades in "
+            "CLMM pools that RugCheck does not count, so the "
+            "published zero is not a usable count (checked, "
+            "the source publishes none)",
+            "RugCheck market indexing of this token's pools, "
+            "which would publish a real provider count"))
     elif lp_providers == 1:
         v.results.append(RuleResult(
             "lp_providers", FAIL,
@@ -1701,28 +1917,41 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
             "no website or social links published (token info and "
             "DexScreener profile checked; PROPOSAL warn-only)"))
     else:
-        v.results.append(RuleResult(
-            "social_presence", UNKNOWN,
-            "token info unavailable, social presence unverifiable"))
+        v.results.append(_unknown(
+            "social_presence", "source unavailable",
+            "neither the GeckoTerminal token info nor a "
+            "DexScreener profile could be fetched, so "
+            "whether the token lists any website or social "
+            "account cannot be checked",
+            "a successful token-info fetch from "
+            "GeckoTerminal or DexScreener"))
 
     # 28. Sell route (round 4): Jupiter swap quote token -> SOL.
     # PASS = route exists; WARN = NO_ROUTES_FOUND despite real pool
     # reserve and not on the bonding curve. A quote is not a
     # simulated transfer.
     if sell_quote is None:
-        v.results.append(RuleResult(
-            "sell_route", UNKNOWN,
-            "sell quote not fetched (Jupiter quote unavailable)"))
+        v.results.append(_unknown(
+            "sell_route", "source unavailable",
+            "no Jupiter sell quote was fetched, so whether "
+            "a swap route from this token to SOL exists "
+            "cannot be checked",
+            "a successful Jupiter quote request for this "
+            "token"))
     elif _rc(sell_quote, "routable") is True:
         v.results.append(RuleResult(
             "sell_route", PASS,
             "Jupiter returns a sell route to SOL (quote only, not a "
             "simulated transfer; Jupiter quote API)"))
     elif curve_stage == "on_curve":
-        v.results.append(RuleResult(
-            "sell_route", UNKNOWN,
-            "not applicable: token still on bonding curve, Jupiter "
-            "does not route curve sells"))
+        v.results.append(_unknown(
+            "sell_route", "not applicable",
+            "the token is still on the pump.fun bonding "
+            "curve, and Jupiter does not route bonding-curve "
+            "sells, so the absence of a Jupiter route says "
+            "nothing about sellability here",
+            "the token graduating to an AMM pool, after "
+            "which Jupiter routing can be checked"))
     elif reserve is not None and reserve >= 1000:
         # Option A2 critical class: no sell route despite real
         # reserve is a trap (buyers can get in but not out), so
@@ -1733,20 +1962,29 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
             "pool reserve (NO_ROUTES_FOUND; buyers may not be able "
             "to exit via aggregators; Jupiter quote API)"))
     else:
-        v.results.append(RuleResult(
-            "sell_route", UNKNOWN,
-            "no Jupiter sell route, but pool reserve below $1,000 "
-            "or unknown (thin pools are often unroutable; Jupiter "
-            "quote API)"))
+        v.results.append(_unknown(
+            "sell_route", "insufficient data",
+            "Jupiter returned no sell route, but the pool "
+            "reserve is below $1,000 or itself unknown, and "
+            "thin pools are often unroutable for size "
+            "reasons alone, so this cannot be read as a "
+            "sell trap (Jupiter quote API)",
+            "a pool reserve of at least $1,000, which would "
+            "make a missing route meaningful, or a route "
+            "appearing in a later quote"))
 
     # 29. Ticker collision (round 4): a different Jupiter-verified
     # mint with the same symbol = impersonation risk.
     symbol = info.get("symbol")
     if ticker_matches is None or not symbol:
-        v.results.append(RuleResult(
-            "ticker_collision", UNKNOWN,
-            "ticker search not fetched (Jupiter token search "
-            "unavailable or symbol unknown)"))
+        v.results.append(_unknown(
+            "ticker_collision", "source unavailable",
+            "the Jupiter token search by symbol was not "
+            "fetched, or the token's symbol itself is "
+            "unknown, so whether a verified token already "
+            "uses this ticker cannot be checked",
+            "a Jupiter token search for this symbol, plus "
+            "the symbol from the token info"))
     else:
         namesakes = [m for m in ticker_matches
                      if isinstance(m, dict)
@@ -1776,7 +2014,16 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                 "(Jupiter token search)"))
 
     # Attach the plain-English note for each rule (RULE_NOTES).
+    # Unknowns get one extra sentence so the label never reads
+    # as careless: it is an open gap with a stated reason, and
+    # the reason says what data would close it.
     for r in v.results:
         r.note = RULE_NOTES.get(r.rule, "")
+        if r.status == UNKNOWN:
+            r.note = (r.note + " This check could not be "
+                      "completed for this token, so it counts "
+                      "as an open gap, not as a pass. The "
+                      "reason states why the data is missing "
+                      "and what would resolve it.").strip()
 
     return v

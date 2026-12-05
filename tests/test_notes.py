@@ -66,12 +66,21 @@ class TestRuleNotes(unittest.TestCase):
         v = evaluate(pool(), info(), now=NOW)
         self.assertEqual(len(v.results), 29)
         for r in v.results:
-            self.assertEqual(r.note, RULE_NOTES[r.rule], r.rule)
+            # Unknowns carry the rule note plus one open-gap
+            # sentence; every other status carries it verbatim.
+            self.assertTrue(
+                r.note.startswith(RULE_NOTES[r.rule]), r.rule)
+            if r.status == "unknown":
+                self.assertIn("open gap", r.note, r.rule)
+            else:
+                self.assertEqual(r.note, RULE_NOTES[r.rule], r.rule)
 
     def test_to_dict_includes_note(self):
         v = evaluate(pool(), info(), now=NOW)
         for row in v.to_dict()["rules"]:
-            self.assertEqual(row["note"], RULE_NOTES[row["rule"]])
+            self.assertTrue(
+                row["note"].startswith(RULE_NOTES[row["rule"]]),
+                row["rule"])
 
     def test_memo_includes_notes(self):
         v = evaluate(pool(), info(mint_authority="yes"), now=NOW)
