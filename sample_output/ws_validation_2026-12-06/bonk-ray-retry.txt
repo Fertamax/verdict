@@ -1,0 +1,8 @@
+BONK attempt 1 failed: ApiError: HTTP 0: IncompleteRead: IncompleteRead(12299 bytes read, 20203 more expected)
+BONK attempt 2 failed: ApiError: HTTP 0: RemoteDisconnected: Remote end closed connection without response
+BONK attempt 3 failed: ApiError: HTTP 0: IncompleteRead: IncompleteRead(23251 bytes read, 9251 more expected)
+BONK: all attempts failed (GT truncation on this egress)
+RAY attempt 1 failed: ApiError: HTTP 0: RemoteDisconnected: Remote end closed connection without response
+RAY attempt 2 failed: ApiError: HTTP 0: IncompleteRead: IncompleteRead(12811 bytes read, 19582 more expected)
+RAY attempt 3 failed: ApiError: HTTP 0: IncompleteRead: IncompleteRead(27314 bytes read, 5079 more expected)
+RAY: all attempts failed (GT truncation on this egress)

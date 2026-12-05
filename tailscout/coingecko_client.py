@@ -19,6 +19,7 @@ environment variables always win. The key is never hardcoded or logged.
 from __future__ import annotations
 
 import json
+import http.client
 import os
 import time
 import urllib.error
@@ -88,12 +89,15 @@ def _get_json(url: str, headers: dict | None = None, timeout: int = 20,
                 last_err = ApiError(e.code, body)
                 continue
             raise ApiError(e.code, body) from None
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as e:
             last_err = e
             if attempt < retries - 1:
                 time.sleep(2 * (attempt + 1))
                 continue
-            raise
+            # Transport failure after retries (e.g. IncompleteRead
+            # on truncated responses): surface as ApiError so
+            # callers degrade to partial data instead of crashing.
+            raise ApiError(0, f"{type(e).__name__}: {e}") from None
     raise last_err or RuntimeError("request failed")
 
 
@@ -234,7 +238,7 @@ class TailScoutClient:
             self.categories_error = (
                 f"CoinGecko categories unavailable (HTTP {e.status})")
         except (urllib.error.URLError, TimeoutError, OSError,
-                ValueError) as e:
+                ValueError, http.client.HTTPException) as e:
             self.categories_error = (
                 f"CoinGecko categories unavailable ({type(e).__name__})")
         self._categories_cache[address] = result

@@ -120,7 +120,12 @@ whose signature history exceeds the RPC reconstruction cap or
 with no identified launchpad (pumpdata covers pump.fun; other
 launchpads use RPC launch-window reconstruction, first-10s
 window, not exact slot, accepted as a labeled proxy;
-launchpad-coverage-2026-12-05.md).
+launchpad-coverage-2026-12-05.md), launch-buyer funding
+clusters for pump.fun launches (pumpdata publishes no bundle
+wallet list, verified live 2026-12-06; the same-funder rule
+below reads top holders instead), and wallet ages/funders
+beyond the bounded signature scan (reported unresolved, never
+guessed).
 Per-wallet wash churn was in this list until the 2026-12-05 spike
 found the keyless GeckoTerminal trades endpoint (see wash_churn
 above); it is a sampled signal, not a full-history wash audit.
@@ -259,6 +264,33 @@ in holders_client), unknown-adds-nothing beyond budget (RateKite).
 Fresh-wallet holder share (Bubblemaps) is NOT implemented: no
 wallet-age field exists in the data already fetched, and it is
 not fabricated.
+
+Round-5 rules (2026-12-06, hidden-wallet signals; bounded RPC
+reads in tailscout.wallet_cluster_client over the top
+non-infrastructure holders):
+- fresh_wallet_share (rule 30): supply share held by sampled
+  top holders whose wallet's first on-chain transaction is
+  within 7 days (24h reported too). Bounded signature paging
+  (300 public / 1,000 Helius per wallet): genesis gives the
+  true first time; an oldest-seen signature older than 7 days
+  proves not-fresh; anything else is unresolved and counted.
+  FAIL >50% fresh-7d share on a pool older than 7 days, WARN
+  >30% (PROPOSAL bands; on a pool 7 days old or younger the
+  fail line caps at WARN because new tokens attract new
+  wallets by design). Soft rule, not trap-class: fresh wallets
+  are a concentration smell, not a trap by themselves.
+- same_funder_cluster (rule 31): sampled top holders grouped
+  by first funder (largest lamport source in the wallet's
+  earliest transactions, read only when genesis is inside the
+  bound). FAIL when one non-exchange funder seeded >=3 sampled
+  holders holding >40% of supply, WARN >20% or >=3 wallets
+  over 10% (PROPOSAL). Curated exchange funders
+  (tailscout.exchange_wallets) are excluded from the cluster
+  figure and reported separately: exchange withdrawals fund
+  many unrelated wallets. Soft rule, not trap-class.
+Both rules report UNKNOWN with the resolution counts when
+fewer than 5 sampled holders resolve, so a thin sample never
+reads as a clean bill.
 """
 
 from __future__ import annotations
@@ -446,6 +478,23 @@ RULE_NOTES = {
         "as a famous one. If a different, verified token already "
         "uses this ticker, this one may be an impersonator riding "
         "on the original's name."),
+    "fresh_wallet_share": (
+        "This samples the biggest holders and checks how old "
+        "their wallets are, from each wallet's first transaction "
+        "on-chain. A token held mostly by brand-new wallets can "
+        "look widely owned while really being one operator with "
+        "many fresh addresses. New tokens attract new wallets "
+        "naturally, so on a young pool this only warns. Wallets "
+        "that could not be read within the scan limit are "
+        "counted as unresolved, not as old."),
+    "same_funder_cluster": (
+        "This traces where the biggest holders' wallets got "
+        "their first SOL. If several big holders were all funded "
+        "by the same wallet, they are likely one operation "
+        "wearing several addresses, and their combined share is "
+        "the real concentration. Wallets funded by a known "
+        "exchange are counted separately, because exchange "
+        "withdrawals fund many unrelated people."),
 }
 
 
@@ -603,7 +652,7 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
              dex_id: str | None = None, creator=None,
              launch=None, dexscreener=None, jupiter=None,
              trades=None, locker=None, sell_quote=None,
-             ticker_matches=None) -> Verdict:
+             ticker_matches=None, cluster=None) -> Verdict:
     """Apply all rules.
 
     `pool` = pool attributes, `info` = token/info attributes,
@@ -646,7 +695,13 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     `sell_quote` = dict with routable / out_amount / error_code
     (Jupiter swap quote token -> SOL) or None when not fetched,
     `ticker_matches` = list of dicts with id / symbol / is_verified
-    (Jupiter token search by symbol) or None when not fetched.
+    (Jupiter token search by symbol) or None when not fetched,
+    `cluster` = ClusterData (or dict with sampled_holders /
+    sampled_share_pct / age_resolved / fresh_7d_share_pct /
+    fresh_24h_share_pct / funder_resolved /
+    largest_funder_share_pct / largest_funder_wallets /
+    exchange_funded_share_pct / source) or None when the
+    bounded wallet-cluster sample was not fetched.
     """
     now = now or datetime.now(timezone.utc)
     token = info.get("address") or pool.get("address") or "?"
@@ -860,7 +915,7 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
         # Age-aware wording only (bands unchanged): established
         # tokens commonly keep liquidity unlocked in CLMM and
         # protocol pools that lock figures do not count, so on an
-        # old pool this reads as one soft signal among 29.
+        # old pool this reads as one soft signal among 31.
         age_ctx = ("; established pools commonly hold liquidity "
                    "unlocked in CLMM/protocol pools, so read this "
                    "as one soft signal with lp_lock_quality"
@@ -2142,6 +2197,155 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                 "ticker_collision", PASS,
                 f"no Jupiter-verified token shares ticker {symbol} "
                 "(Jupiter token search)"))
+
+    # 30-31. Hidden-wallet signals (round 5, 2026-12-06): bounded
+    # wallet-age + first-funder sampling over the top
+    # non-infrastructure holders (tailscout.wallet_cluster_client).
+    # Both are soft rules (not trap-class): they count against the
+    # PASS budget, never sink a token alone. Fewer than 5 resolved
+    # sampled holders = UNKNOWN with the counts stated.
+    cluster_src = _rc(cluster, "source") or "wallet cluster sample"
+    sampled_n = _rc(cluster, "sampled_holders")
+    sampled_n = (int(sampled_n) if isinstance(sampled_n, (int, float))
+                 and not isinstance(sampled_n, bool) else None)
+    sampled_share = _f(_rc(cluster, "sampled_share_pct"))
+    age_resolved = _rc(cluster, "age_resolved")
+    age_resolved = (int(age_resolved)
+                    if isinstance(age_resolved, (int, float))
+                    and not isinstance(age_resolved, bool) else None)
+    fresh7 = _f(_rc(cluster, "fresh_7d_share_pct"))
+    fresh24 = _f(_rc(cluster, "fresh_24h_share_pct"))
+    funder_resolved = _rc(cluster, "funder_resolved")
+    funder_resolved = (int(funder_resolved)
+                       if isinstance(funder_resolved, (int, float))
+                       and not isinstance(funder_resolved, bool) else None)
+    funder_share = _f(_rc(cluster, "largest_funder_share_pct"))
+    funder_wallets = _rc(cluster, "largest_funder_wallets")
+    funder_wallets = (int(funder_wallets)
+                      if isinstance(funder_wallets, (int, float))
+                      and not isinstance(funder_wallets, bool) else None)
+    exch_funded = _f(_rc(cluster, "exchange_funded_share_pct"))
+
+    def _cluster_gate(rule_name: str, resolved, resolved_label: str) -> bool:
+        if cluster is None:
+            v.results.append(_unknown(
+                rule_name, "source unavailable",
+                "the bounded wallet-cluster sample was not "
+                "fetched (the check ran with --no-cluster or "
+                "the cluster client is absent), so holder "
+                "wallet ages and funders were not read",
+                "a wallet-cluster sample fetch (bounded Solana "
+                "RPC signature reads over the top holders)"))
+            return False
+        if resolved is None or resolved < 5:
+            v.results.append(_unknown(
+                rule_name, "insufficient data",
+                f"only {resolved if resolved is not None else 0} "
+                f"of {sampled_n if sampled_n is not None else 0} "
+                f"sampled top holders had a resolved "
+                f"{resolved_label} within the bounded signature "
+                f"scan (minimum 5), so the figure would rest on "
+                f"too thin a sample ({cluster_src})",
+                "more sampled holders resolving inside the scan "
+                "bound, from a later check or a deeper RPC "
+                "endpoint"))
+            return False
+        return True
+
+    # 30. Fresh-wallet share: supply share of sampled top holders
+    # whose wallet first transacted within 7 days (PROPOSAL bands).
+    if _cluster_gate("fresh_wallet_share", age_resolved, "wallet age"):
+        fresh24_txt = (f", {fresh24:.1f}% within 24h"
+                       if fresh24 is not None else "")
+        sample_txt = (f"sample: {age_resolved} of {sampled_n} top "
+                      f"holders resolved"
+                      + (f", holding {sampled_share:.1f}% of supply"
+                         if sampled_share is not None else ""))
+        if fresh7 is None:
+            v.results.append(_unknown(
+                "fresh_wallet_share", "insufficient data",
+                f"wallet ages resolved for {age_resolved} sampled "
+                f"holders but no fresh share could be computed "
+                f"({cluster_src})",
+                "holder supply shares for the resolved wallets, "
+                "from the holders data"))
+        elif fresh7 > 50 and age_h is not None and age_h > 168:
+            v.results.append(RuleResult(
+                "fresh_wallet_share", FAIL,
+                f"{fresh7:.1f}% of supply sits in sampled top "
+                f"holders whose wallets are under 7 days old"
+                f"{fresh24_txt} on a pool {age_h:.0f}h old "
+                f"(>50% PROPOSAL line; {sample_txt}; {cluster_src})"))
+        elif fresh7 > 50:
+            v.results.append(RuleResult(
+                "fresh_wallet_share", WARN,
+                f"{fresh7:.1f}% of supply sits in sampled top "
+                f"holders whose wallets are under 7 days old"
+                f"{fresh24_txt}, but the pool is "
+                f"{age_h:.1f}h old (7 days or younger), and new "
+                f"tokens attract new wallets, so this caps at "
+                f"warn (PROPOSAL age cap; {sample_txt}; "
+                f"{cluster_src})"
+                if age_h is not None else
+                f"{fresh7:.1f}% of supply sits in sampled top "
+                f"holders whose wallets are under 7 days old"
+                f"{fresh24_txt} (>50% PROPOSAL line, pool age "
+                f"unknown so capped at warn; {sample_txt}; "
+                f"{cluster_src})"))
+        elif fresh7 > 30:
+            v.results.append(RuleResult(
+                "fresh_wallet_share", WARN,
+                f"{fresh7:.1f}% of supply sits in sampled top "
+                f"holders whose wallets are under 7 days old"
+                f"{fresh24_txt} (30-50% PROPOSAL band; "
+                f"{sample_txt}; {cluster_src})"))
+        else:
+            v.results.append(RuleResult(
+                "fresh_wallet_share", PASS,
+                f"{fresh7:.1f}% of supply sits in sampled top "
+                f"holders whose wallets are under 7 days old"
+                f"{fresh24_txt} (<=30% PROPOSAL line; "
+                f"{sample_txt}; {cluster_src})"))
+
+    # 31. Same-funder cluster: largest non-exchange first-funder
+    # group among sampled top holders (PROPOSAL bands).
+    if _cluster_gate("same_funder_cluster", funder_resolved,
+                     "first funder"):
+        exch_txt = (f"; {exch_funded:.1f}% of supply in sampled "
+                    f"holders was funded by a curated exchange "
+                    f"wallet (counted separately, not a cluster)"
+                    if exch_funded else "")
+        if funder_share is None or funder_wallets is None:
+            v.results.append(_unknown(
+                "same_funder_cluster", "insufficient data",
+                f"first funders resolved for {funder_resolved} "
+                f"sampled holders but no cluster share could be "
+                f"computed ({cluster_src})",
+                "holder supply shares for the resolved wallets, "
+                "from the holders data"))
+        elif funder_share > 40 and funder_wallets >= 3:
+            v.results.append(RuleResult(
+                "same_funder_cluster", FAIL,
+                f"{funder_wallets} sampled top holders holding "
+                f"{funder_share:.1f}% of supply share one first "
+                f"funder (non-exchange; >40% across >=3 wallets, "
+                f"PROPOSAL coordinated-cluster line{exch_txt}; "
+                f"{cluster_src})"))
+        elif funder_share > 20 or (funder_wallets >= 3
+                                   and funder_share > 10):
+            v.results.append(RuleResult(
+                "same_funder_cluster", WARN,
+                f"{funder_wallets} sampled top holder(s) holding "
+                f"{funder_share:.1f}% of supply share one first "
+                f"funder (non-exchange; PROPOSAL warn band"
+                f"{exch_txt}; {cluster_src})"))
+        else:
+            v.results.append(RuleResult(
+                "same_funder_cluster", PASS,
+                f"largest shared first funder covers "
+                f"{funder_wallets} sampled top holder(s) holding "
+                f"{funder_share:.1f}% of supply (non-exchange; "
+                f"<=20% PROPOSAL line{exch_txt}; {cluster_src})"))
 
     # Dev-exit refinement (dev-exit-refinement-2026-12-05.md,
     # PROPOSAL): a size-gated dev_already_sold FAIL demotes to

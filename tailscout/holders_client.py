@@ -25,6 +25,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 
+from .exchange_wallets import exchange_label, is_exchange_wallet
 from .pumpfun_client import USER_AGENT
 from .rpc_config import HybridRpc
 from .rugcheck_client import RugCheckData
@@ -57,7 +58,14 @@ _INFRA_COHORTS = {"pool_lp", "locker", "burn", "exchange"}
 
 def _cohort_for(address: str | None, owner: str | None,
                 known: dict, market_accounts: set[str]) -> str:
-    """Cohort from RugCheck tags or a market match; never guessed."""
+    """Cohort from RugCheck tags or a market match; never guessed.
+
+    Precedence: RugCheck type tag (structural: pool/locker/burn/
+    creator/exchange), then the curated public exchange list
+    (tailscout.exchange_wallets, Solscan-verified), then a
+    RugCheck name-only tag ("other_labeled"), then a market
+    match, else "unlabeled".
+    """
     for key in (address, owner):
         if not key:
             continue
@@ -66,8 +74,16 @@ def _cohort_for(address: str | None, owner: str | None,
             cohort = _TYPE_COHORTS.get(str(meta.get("type", "")).upper())
             if cohort:
                 return cohort
-            if isinstance(meta.get("name"), str) and meta["name"].strip():
-                return "other_labeled"
+    if is_exchange_wallet(address) or is_exchange_wallet(owner):
+        return "exchange"
+    for key in (address, owner):
+        if not key:
+            continue
+        meta = known.get(key)
+        if isinstance(meta, dict) \
+                and isinstance(meta.get("name"), str) \
+                and meta["name"].strip():
+            return "other_labeled"
     if (address in market_accounts) or (owner in market_accounts):
         return "pool_lp"
     return "unlabeled"
@@ -102,14 +118,19 @@ class HoldersData:
         return sum(pcts) if pcts else None
 
     def _cohorts(self, n: int = 10) -> dict | None:
-        """Top-n share split by cohort, or None when no cohort data
-        (RPC path carries no tags, so cohorts stay unknown there)."""
+        """Top-n share split by cohort, or None when tagging is
+        incomplete. The RPC path tags only curated exchange
+        wallets (cohort None elsewhere); a partial split would
+        understate the ex-infrastructure figure, so any untagged
+        top-n holder makes the split unknown instead."""
         out: dict[str, float] = {}
         seen = False
         for h in self.holders[:n]:
             cohort = h.get("cohort")
             pct = h.get("pct")
-            if cohort is None or pct is None:
+            if cohort is None:
+                return None
+            if pct is None:
                 continue
             seen = True
             out[cohort] = out.get(cohort, 0.0) + pct
@@ -140,7 +161,12 @@ class HoldersData:
 
 def _label_for(address: str | None, owner: str | None,
                known: dict, market_accounts: set[str]) -> str | None:
-    """Honest label from RugCheck tags or a market-account match."""
+    """Honest label from RugCheck tags or a market-account match.
+
+    RugCheck tags win; the curated public exchange list
+    (tailscout.exchange_wallets) fills addresses RugCheck leaves
+    untagged; a market match is last.
+    """
     for key in (address, owner):
         if not key:
             continue
@@ -152,6 +178,9 @@ def _label_for(address: str | None, owner: str | None,
             label = _TYPE_LABELS.get(str(meta.get("type", "")).upper())
             if label:
                 return label
+    curated = exchange_label(address) or exchange_label(owner)
+    if curated:
+        return curated
     if (address in market_accounts) or (owner in market_accounts):
         return "Pool / LP account"
     return None
@@ -208,13 +237,19 @@ def from_rpc(mint: str, largest: list[dict], owners: dict[str, str | None],
         ui = _f(item.get("uiAmount"))
         pct = (ui / supply_ui * 100.0
                if ui is not None and supply_ui and supply_ui > 0 else None)
+        owner = owners.get(address) if address else None
+        # The RPC path has no tag source, except the curated
+        # public exchange list: a curated owner is labeled
+        # exchange custody; anything else stays unknown (None),
+        # never "unlabeled" (no tags were read).
+        curated = exchange_label(owner) or exchange_label(address)
         holders.append({
             "rank": rank,
             "address": address,
-            "owner": owners.get(address) if address else None,
+            "owner": owner,
             "pct": pct,
-            "label": None,    # no tag source on the RPC path
-            "cohort": None,   # unknown, not "unlabeled" (no tags read)
+            "label": curated,
+            "cohort": "exchange" if curated else None,
             "insider": None,  # unknown, not False
         })
     return HoldersData(

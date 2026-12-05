@@ -52,10 +52,10 @@ def by_rule(verdict):
 
 
 class TestRuleCount(unittest.TestCase):
-    def test_29_rules_all_noted(self):
+    def test_31_rules_all_noted(self):
         v = evaluate(pool(), info(), now=NOW)
-        self.assertEqual(len(v.results), 29)
-        self.assertEqual(len(RULE_NOTES), 29)
+        self.assertEqual(len(v.results), 31)
+        self.assertEqual(len(RULE_NOTES), 31)
         for r in v.results:
             # Unknowns append an open-gap sentence to the note.
             self.assertTrue(

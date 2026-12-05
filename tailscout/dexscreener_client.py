@@ -26,6 +26,7 @@ no matching pair = None.
 from __future__ import annotations
 
 import json
+import http.client
 import time
 import urllib.error
 import urllib.request
@@ -153,7 +154,7 @@ class DexScreenerClient:
                     continue
                 break
             except (urllib.error.URLError, TimeoutError, ValueError,
-                    OSError) as e:
+                    OSError, http.client.HTTPException) as e:
                 self.last_error = f"DexScreener {type(e).__name__}: {e}"
                 if attempt < self.retries - 1:
                     time.sleep(2 * (attempt + 1))

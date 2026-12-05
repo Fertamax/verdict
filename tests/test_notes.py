@@ -21,6 +21,7 @@ EXPECTED_RULES = {
     "token2022_extended_controls", "single_holder", "holder_count",
     "liquidity_ratio", "lp_providers", "social_presence",
     "sell_route", "ticker_collision",
+    "fresh_wallet_share", "same_funder_cluster",
 }
 
 
@@ -51,9 +52,9 @@ def info(**over):
 
 
 class TestRuleNotes(unittest.TestCase):
-    def test_all_twentynine_rules_have_notes(self):
+    def test_all_thirtyone_rules_have_notes(self):
         self.assertEqual(set(RULE_NOTES), EXPECTED_RULES)
-        self.assertEqual(len(RULE_NOTES), 29)
+        self.assertEqual(len(RULE_NOTES), 31)
 
     def test_notes_are_plain_and_clean(self):
         for rule, note in RULE_NOTES.items():
@@ -64,7 +65,7 @@ class TestRuleNotes(unittest.TestCase):
 
     def test_evaluate_fills_notes_on_every_result(self):
         v = evaluate(pool(), info(), now=NOW)
-        self.assertEqual(len(v.results), 29)
+        self.assertEqual(len(v.results), 31)
         for r in v.results:
             # Unknowns carry the rule note plus one open-gap
             # sentence; every other status carries it verbatim.

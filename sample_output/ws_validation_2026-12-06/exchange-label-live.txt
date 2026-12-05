@@ -1,0 +1,15 @@
+== USDC holders=None rc=ok
+== BONK holders=ok rc=ok
+source: rugcheck
+cohorts: None
+top10_ex_infra_pct: 40.77858495701972
+  51yZyDSn pct=10.395104017415896 label=None cohort=unlabeled
+  9WzDXwBb pct=9.485785169846734 label=None cohort=unlabeled
+  5Lnceirz pct=6.035374168902076 label=None cohort=unlabeled
+  3B7XAQrL pct=3.030038169073004 label=None cohort=unlabeled
+  8Mm46Csq pct=2.9531150250435876 label=None cohort=unlabeled
+  DDrxSAP1 pct=2.506224267902115 label=None cohort=unlabeled
+  AVPKzX2Q pct=2.0248558699994983 label=None cohort=unlabeled
+  2Ejnns2F pct=1.7862797110849593 label=None cohort=unlabeled
+  Am8MAEor pct=1.3186338579738257 label=None cohort=unlabeled
+  1tjoQzWg pct=1.2431746997780202 label=None cohort=unlabeled

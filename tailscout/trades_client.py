@@ -57,6 +57,7 @@ and the rule reports UNKNOWN.
 from __future__ import annotations
 
 import json
+import http.client
 import time
 import urllib.error
 import urllib.request
@@ -277,7 +278,7 @@ class TradesClient:
                     continue
                 break
             except (urllib.error.URLError, TimeoutError, ValueError,
-                    OSError) as e:
+                    OSError, http.client.HTTPException) as e:
                 self.last_error = (
                     f"GeckoTerminal trades {type(e).__name__}: {e}")
                 if attempt < self.retries - 1:

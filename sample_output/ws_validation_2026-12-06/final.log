@@ -1,0 +1,17 @@
+rerun-final BONK: None crit=None demoted=None fresh=None funder=None (7.4s)
+rerun-final RAY: None crit=None demoted=None fresh=None funder=None (7.6s)
+rerun-final QI: warn crit=[] demoted=True fresh=unknown funder=unknown (113.4s)
+fresh31 Bottomicular: warn crit=[] demoted=False fresh=unknown funder=unknown (83.3s)
+fresh31 Chillest Frog: warn crit=[] demoted=False fresh=unknown funder=unknown (96.4s)
+fresh31 Marley: fail crit=['single_sided_pool'] demoted=False fresh=unknown funder=unknown (106.9s)
+fresh31 JOB: fail crit=['liquidity'] demoted=False fresh=unknown funder=unknown (105.1s)
+fresh31 LAURA: fail crit=['liquidity', 'single_sided_pool', 'single_holder'] demoted=False fresh=unknown funder=unknown (95.5s)
+fresh31 Quanticular: warn crit=[] demoted=False fresh=unknown funder=unknown (62.4s)
+fresh31 LIONHEART: fail crit=['liquidity'] demoted=False fresh=unknown funder=unknown (87.2s)
+fresh31 MINER: warn crit=[] demoted=False fresh=unknown funder=unknown (145.5s)
+fresh31 WEBACKINU: fail crit=['liquidity', 'single_sided_pool', 'single_holder'] demoted=False fresh=unknown funder=unknown (78.7s)
+fresh31 $Mtesla: fail crit=['liquidity', 'single_sided_pool', 'single_holder'] demoted=False fresh=unknown funder=unknown (80.9s)
+fresh31 QTRUMP: fail crit=['single_sided_pool'] demoted=False fresh=unknown funder=unknown (59.2s)
+fresh31 vrl: fail crit=['liquidity'] demoted=False fresh=unknown funder=unknown (82.7s)
+FRESH31: {'pass': 0, 'warn': 4, 'fail': 8} errors: 0
+DONE

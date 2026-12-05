@@ -33,6 +33,7 @@ from .rugcheck_client import RugCheckClient
 from .rules import evaluate
 from .token_type import classify_entry_inputs
 from .trades_client import TradesClient
+from .wallet_cluster_client import WalletClusterClient
 
 
 def _base_token_address(pool: dict) -> str | None:
@@ -97,6 +98,10 @@ def main(argv: list[str] | None = None) -> int:
                     help="skip token-type classification panel "
                          "(Jupiter tags + CoinGecko categories; "
                          "context only, never feeds the verdict)")
+    ap.add_argument("--no-cluster", action="store_true",
+                    help="skip bounded wallet-cluster sample "
+                         "(holder wallet ages + first funders "
+                         "via Solana RPC; rules 30-31)")
     ap.add_argument("--locker-delay", type=float, default=1.0,
                     help="min seconds between locker RPC calls")
     ap.add_argument("--memo-dir", default=None,
@@ -129,6 +134,8 @@ def main(argv: list[str] | None = None) -> int:
         min_interval=args.locker_delay)
     holders_client = HoldersClient(min_interval=args.rpc_delay
                                    if args.rpc_delay is not None else 1.0)
+    cluster_client = None if args.no_cluster else WalletClusterClient(
+        min_interval=args.rpc_delay if args.rpc_delay is not None else 1.0)
     fetch = client.new_pools if args.source == "new" else client.trending_pools
     try:
         pools = fetch(network=args.network)
@@ -196,13 +203,15 @@ def main(argv: list[str] | None = None) -> int:
                        if locker_client is not None and rc_data is not None
                        and rc_data.lockers else None)
         holders_data = holders_client.get(addr, rugcheck=rc_data)
+        cluster_data = (cluster_client.get(addr, holders=holders_data)
+                        if cluster_client is not None else None)
         verdict = evaluate(
             attrs, info, rugcheck=rc_data, mint=mint_data,
             curve_stage=(curve_data.stage if curve_data is not None else None),
             dex_id=dex_id, creator=creator_data, launch=launch_data,
             dexscreener=ds_data, jupiter=jup_data, trades=trades_data,
             locker=locker_data, sell_quote=sell_quote,
-            ticker_matches=ticker_matches)
+            ticker_matches=ticker_matches, cluster=cluster_data)
         entry = verdict.to_dict()
         # Token-type classification runs AFTER the verdict and
         # never feeds it (hard rule,
@@ -269,6 +278,9 @@ def main(argv: list[str] | None = None) -> int:
                                if trades_data is not None else "unavailable"),
                 "holders": (holders_data.source
                             if holders_data is not None else "unavailable"),
+                "wallet_cluster": (cluster_data.source
+                                   if cluster_data is not None
+                                   else "unavailable"),
                 "token_type": ("jupiter-tags+coingecko-categories"
                                if not args.no_token_type
                                and jup_data is not None
@@ -315,6 +327,10 @@ def main(argv: list[str] | None = None) -> int:
             entry["holders"] = holders_data.to_dict()
         elif holders_client.last_error:
             entry["holders_error"] = holders_client.last_error
+        if cluster_data is not None:
+            entry["cluster"] = cluster_data.to_dict()
+        elif cluster_client is not None and cluster_client.last_error:
+            entry["cluster_error"] = cluster_client.last_error
         if info_error:
             entry["info_error"] = info_error
         results.append(entry)

@@ -11,15 +11,16 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 29-rule engine, with 420
+brief, and a web app all run on the same 31-rule engine, with 453
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 16 Dec 2026 06:59 WIB).
 Not submitted yet.
 
 ## Screenshots
 
-Captured 2026-12-05 from the current build (29 rules, A2 verdict
-calibration, holders panel, detailed unknown explanations). The
+Captured 2026-12-05 (A2 verdict calibration, holders panel,
+detailed unknown explanations; the engine has since grown to 31
+rules, see the rules section). The
 full desktop and mobile set is in
 `sample_output/readme_screenshots_v2_2026-12-05/`.
 
@@ -35,7 +36,7 @@ and a plain language note on screen.
 
 ![Rule results showing a FAIL for QI with reasons](docs/screenshots/check-fail-qi-rules.png)
 
-Trending pools screened through the same 29 rules.
+Trending pools screened through the same rules.
 
 ![Trending panel with screened pools](docs/screenshots/trending.png)
 
@@ -424,7 +425,7 @@ client to CoinGecko automatically.
 
 ## Web app
 
-A judge-runnable web UI wraps the same 29-rule engine. Python
+A judge-runnable web UI wraps the same 31-rule engine. Python
 stdlib only (`http.server` + SQLite); no install step, no build.
 
 ```bash
@@ -451,7 +452,7 @@ python3 web/server.py        # or: ./web/run.sh
   pointer-events none, `prefers-reduced-motion` respected).
   Panels: Check (paste a mint, get the verdict card, key figures,
   rule table, and full memo), Trending (live scout cards), Rules
-  (the 29 published rules), History (SQLite-backed recent checks),
+  (the 31 published rules), History (SQLite-backed recent checks),
   About (methodology, attribution, honest limits).
 - Live app: https://verdict-production-7525f284.up.railway.app
   (Railway, deployed from this repo; the same server serves the
@@ -478,7 +479,7 @@ python3 web/server.py        # or: ./web/run.sh
   desktop and mobile set in
   `sample_output/readme_screenshots_v2_2026-12-05/`.
 
-## Vetting rules (29 rules)
+## Vetting rules (31 rules)
 
 Full table with sources lives in `tailscout/rules.py`. Thresholds
 marked PROPOSAL are Verdict proposals, not sourced constants.
@@ -499,7 +500,7 @@ unknowns. Unknowns whose reason says "not applicable" (launch
 rules on non-pump.fun tokens, sell route on the bonding curve)
 never count against the budget. The two LP rules
 (`lp_locked`, `lp_lock_quality`) describe one fact and count
-once. Anything else is WARN. Every one of the 29 rule results
+once. Anything else is WARN. Every one of the 31 rule results
 stays visible in the memo and the web panel whatever the
 verdict, and PASS is worded "no trap-class flags found", never
 "safe".
@@ -529,10 +530,24 @@ criticals), age conditioning (Jupiter holistic model),
 cohort-split holder concentration (Nansen Token God Mode; the
 holders panel splits the top 10 into pool/LP, locker, burn,
 exchange-tagged, creator, other labeled, and unlabeled shares
-from RugCheck tags only), and unknown-adds-nothing beyond the
-budget (RateKite). Fresh-wallet holder share (Bubblemaps) is
-not implemented: no wallet-age field exists in the data
-already fetched, and it is not fabricated.
+from RugCheck tags plus a curated list of publicly documented
+exchange hot wallets, `tailscout/exchange_wallets.py`, every
+entry verified on its own public Solscan account page; labels
+are never guessed and the list is a floor, not a census), and
+unknown-adds-nothing beyond the budget (RateKite). Two bounded
+hidden-wallet signals were added 2026-12-06 (rules 30-31):
+fresh-wallet holder share (Bubblemaps fresh_wallets concept)
+and same-funder clustering, both sampled over the top
+non-infrastructure holders with a bounded Solana RPC signature
+scan (`tailscout/wallet_cluster_client.py`). Wallets whose age
+or first funder cannot be resolved inside the scan bound stay
+unresolved and are counted, never estimated; fewer than 5
+resolved sampled holders reads UNKNOWN. Both are soft rules:
+they count against the PASS budget and never sink a token
+alone. Launch-buyer funding clusters for pump.fun are not
+covered: pumpdata publishes no bundle wallet list (verified
+live 2026-12-06), so the same-funder rule reads top holders
+instead of launch buyers.
 
 Next to the verdict, a token-type panel answers what a token
 looks like: "Project signals found", "Looks like a meme
@@ -579,6 +594,8 @@ feeds it, which a test pins.
 | 27 | social_presence | website/social link present | no links published (PROPOSAL, warn-only) |, | GeckoTerminal (token info) / DexScreener |
 | 28 | sell_route | Jupiter sell route exists (quote) |, | no route despite ≥$1k reserve, not on curve | Jupiter (swap quote) |
 | 29 | ticker_collision | no verified namesake, or this mint is the verified one | different verified mint shares the ticker |, | Jupiter (token search) |
+| 30 | fresh_wallet_share (sampled) | sampled top holders under 7 days old hold ≤30% (PROPOSAL) | 30-50%; over 50% on a pool 7 days old or younger caps at warn (PROPOSAL) | >50% on a pool older than 7 days (PROPOSAL) | Solana RPC (bounded wallet-age sample over top holders) |
+| 31 | same_funder_cluster (sampled) | largest shared first funder ≤20% (PROPOSAL) | >20%, or ≥3 wallets over 10% (PROPOSAL) | >40% across ≥3 wallets (PROPOSAL) | Solana RPC (bounded first-funder sample over top holders) |
 
 ### Launchpad coverage (rules 16, 18, 19, 20)
 
@@ -637,6 +654,18 @@ Still uncovered, in roadmap order:
   last 300 pool trades (one keyless GeckoTerminal call) and reads
   the wallet as the tx fee payer; sybil wash split across many
   wallets and churn older than the sample stay invisible.
+- Hidden-wallet depth: rules 30-31 sample the top 6
+  non-infrastructure holders inside a bounded signature scan
+  (200 signatures per wallet on the public RPC, 1,000 on the
+  Helius path). Wallets that do not resolve inside the bound
+  stay unresolved and the rules read unknown. A coordinated set
+  funded through separate paths, or spread across wallets below
+  the top-holder sample, stays invisible; the same-funder rule
+  catches only a shared first funder among sampled holders.
+  Exchange labels come from RugCheck tags plus a curated list
+  of 9 publicly documented exchange hot wallets; the list is a
+  floor, not a census, so unlabeled custody still inflates
+  concentration figures.
 - Per-creator confirmed-rug flags: no live source exposes them yet,
   so the creator_history rug branch stays dormant until one does.
 
@@ -649,7 +678,7 @@ populated; and the hosted service runs keyless on the
 GeckoTerminal public API unless `COINGECKO_API_KEY` and
 `COINGECKO_PLAN` are set in the Railway dashboard, in which case
 the same checks run on CoinGecko data. Keyless and keyed modes
-run the identical 29 rules; only the pool and token-info source
+run the identical 31 rules; only the pool and token-info source
 changes, and every figure keeps its source label either way.
 
 A green result means no trap-class flags were found within the
@@ -658,19 +687,26 @@ financial advice.
 
 ## Testing
 
-420 automated tests pass (`python3 -m unittest discover -s tests`),
+453 automated tests pass (`python3 -m unittest discover -s tests`),
 including `tests/test_a2_calibration.py` for the A2 aggregation,
 gates, demotions, and holder cohort split,
 `tests/test_unknown_explanations.py` for the detailed unknown
 explanations, `tests/test_dev_exit_refinement.py` for the
 dev-exit demotion, its WARN ceiling, and the top-10 cohort
-presentation, and `tests/test_token_type.py` for the token-type
+presentation, `tests/test_token_type.py` for the token-type
 classification (including the pinned rule that it never changes
-a verdict).
+a verdict), `tests/test_exchange_wallets.py` for the curated
+exchange-wallet labels, and `tests/test_wallet_cluster.py` for
+the bounded wallet-age and first-funder sampling behind rules
+30-31.
 A formal whitebox and blackbox test report from 2026-12-05, with
 per-case expected versus actual results against the live site,
 is in [test-report-2026-12-05.md](test-report-2026-12-05.md)
-(addendum covers the A2 calibration).
+(addenda cover the A2 calibration and the 2026-12-06
+strengthening round: launch-time validation, hidden-wallet
+rules 30-31, curated exchange labels). The launch-time
+validation study itself is in
+[launch-time-validation-2026-12-06.md](launch-time-validation-2026-12-06.md).
 
 ## License
 

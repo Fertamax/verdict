@@ -57,6 +57,7 @@ from tailscout.rugcheck_client import RugCheckClient  # noqa: E402
 from tailscout.rules import evaluate  # noqa: E402
 from tailscout.token_type import classify_entry_inputs  # noqa: E402
 from tailscout.trades_client import TradesClient  # noqa: E402
+from tailscout.wallet_cluster_client import WalletClusterClient  # noqa: E402
 
 DB_PATH = WEB_DIR / "verdict.db"
 SEED_PATH = ROOT / "sample_output" / "web_2026-12-04" / "history.json"
@@ -80,6 +81,7 @@ _jupiter = JupiterClient()
 _locker_client = LockerClient(min_interval=1.0)
 _trades = TradesClient()
 _holders_client = HoldersClient(min_interval=1.0)
+_cluster_client = WalletClusterClient(min_interval=1.0)
 _eval_lock = threading.Lock()
 _db_lock = threading.Lock()
 _trending_cache: dict = {"at": 0.0, "payload": None}
@@ -326,13 +328,14 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
     locker_data = (_locker_client.get(rc_data.lockers)
                    if rc_data is not None and rc_data.lockers else None)
     holders_data = _holders_client.get(addr, rugcheck=rc_data)
+    cluster_data = _cluster_client.get(addr, holders=holders_data)
     verdict = evaluate(
         attrs, info, rugcheck=rc_data, mint=mint_data,
         curve_stage=(curve_data.stage if curve_data is not None else None),
         dex_id=dex_id, creator=creator_data, launch=launch_data,
         dexscreener=ds_data, jupiter=jup_data, trades=trades_data,
         locker=locker_data, sell_quote=sell_quote,
-        ticker_matches=ticker_matches)
+        ticker_matches=ticker_matches, cluster=cluster_data)
     entry = verdict.to_dict()
     # Token-type classification runs AFTER the verdict and never
     # feeds it (hard rule, token-type-research-2026-12-05.md).
@@ -397,6 +400,9 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
                            if trades_data is not None else "unavailable"),
             "holders": (holders_data.source
                         if holders_data is not None else "unavailable"),
+            "wallet_cluster": (cluster_data.source
+                               if cluster_data is not None
+                               else "unavailable"),
             "token_type": ("jupiter-tags+coingecko-categories"
                            if jup_data is not None else "unavailable"),
         },
@@ -441,6 +447,10 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
         entry["holders"] = holders_data.to_dict()
     elif _holders_client.last_error:
         entry["holders_error"] = _holders_client.last_error
+    if cluster_data is not None:
+        entry["cluster"] = cluster_data.to_dict()
+    elif _cluster_client.last_error:
+        entry["cluster_error"] = _cluster_client.last_error
     if info_error:
         entry["info_error"] = info_error
     return entry

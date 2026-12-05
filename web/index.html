@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verdict: Solana Token Due Diligence</title>
-<meta name="description" content="Verdict screens Solana tokens against 29 fixed, published risk rules and writes a due-diligence memo per token. Every figure carries its source.">
+<meta name="description" content="Verdict screens Solana tokens against 31 fixed, published risk rules and writes a due-diligence memo per token. Every figure carries its source.">
 <link rel="icon" href="/logo.webp">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -393,9 +393,9 @@
             <div class="hero-copy">
               <div class="kicker">Solana token due diligence</div>
               <h1>Every token gets a verdict.</h1>
-              <p class="lead">Paste a Solana token address. Verdict runs 29 fixed, published risk rules against live onchain data and shows every figure with its source. Missing data stays unknown. Nothing is invented.</p>
+              <p class="lead">Paste a Solana token address. Verdict runs 31 fixed, published risk rules against live onchain data and shows every figure with its source. Missing data stays unknown. Nothing is invented.</p>
               <div class="hero-stats" aria-label="Verdict at a glance">
-                <span><b>29</b> fixed rules</span>
+                <span><b>31</b> fixed rules</span>
                 <span><b>5</b> data sources</span>
                 <span><b>0</b> invented figures</span>
               </div>
@@ -428,7 +428,7 @@
         <section class="panel" id="trending">
           <div class="kicker">Live scout</div>
           <h2>Trending pools, screened.</h2>
-          <p class="lead">The five most active Solana pools right now, run through the same 29 rules. Tap any card to open its full memo.</p>
+          <p class="lead">The five most active Solana pools right now, run through the same 31 rules. Tap any card to open its full memo.</p>
           <div style="margin-top:20px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
             <button class="ghost" id="trendingBtn" type="button">Refresh trending</button>
             <span class="small muted" id="trendingStatus"></span>
@@ -440,13 +440,13 @@
       <div class="swiper-slide">
         <section class="panel" id="rules">
           <div class="kicker">Published rules</div>
-          <h2>29 rules. No hidden score.</h2>
+          <h2>31 rules. No hidden score.</h2>
           <p class="lead">Every rule below is fixed and public. A critical (trap-class) fail drops the token. Softer fails count against a small published budget (at most 2 soft fails, 4 warnings, 3 unchecked rules) before a token can pass. Thresholds marked PROPOSAL are Verdict proposals, not sourced constants, and memos say so.</p>
           <table>
             <thead><tr><th>Rule</th><th>Pass</th><th>Warn</th><th>Fail</th><th>Source</th></tr></thead>
             <tbody id="rulesBody"></tbody>
           </table>
-          <p class="small muted" style="margin-top:16px;">Still uncovered, stated plainly: sybil wash trading across coordinated wallets (the sampled churn rule only sees same-wallet round trips), lock cancel or recipient-change permissions beyond the Jupiter Lock and Streamflow accounts Verdict reads, and bundle or dev-exit data for launches whose history is too long to rebuild from the creation transaction (the launch window is rebuilt on-chain for launchpads other than pump.fun when the history fits the scan cap; grouping is a first-10-seconds window, not exact slot). A pass means no trap-class flags were found. It is not a safety guarantee and not financial advice.</p>
+          <p class="small muted" style="margin-top:16px;">Still uncovered, stated plainly: sybil wash trading across coordinated wallets (the sampled churn rule only sees same-wallet round trips; the sampled same-funder rule catches top holders funded from one wallet, but a coordinated set funded through separate paths stays invisible), lock cancel or recipient-change permissions beyond the Jupiter Lock and Streamflow accounts Verdict reads, and bundle or dev-exit data for launches whose history is too long to rebuild from the creation transaction (the launch window is rebuilt on-chain for launchpads other than pump.fun when the history fits the scan cap; grouping is a first-10-seconds window, not exact slot). Wallet ages and first funders are sampled inside a bounded signature scan; wallets that do not resolve inside the bound stay unresolved and the rule reads unknown, never estimated. A pass means no trap-class flags were found. It is not a safety guarantee and not financial advice.</p>
         </section>
       </div>
 
@@ -479,10 +479,10 @@
 
           <div class="chapter">
             <div class="ck">How Verdict decides</div>
-            <h2>29 fixed rules. Every figure sourced.</h2>
-            <p>Verdict fetches Solana pool and token data, reads the mint account and the pump.fun bonding-curve stage directly from Solana RPC, pulls the RugCheck report for LP lock and holder data, and traces the paying wallet behind each launch. Then it applies 29 fixed rules and writes a memo where every figure carries its source label.</p>
+            <h2>31 fixed rules. Every figure sourced.</h2>
+            <p>Verdict fetches Solana pool and token data, reads the mint account and the pump.fun bonding-curve stage directly from Solana RPC, pulls the RugCheck report for LP lock and holder data, and traces the paying wallet behind each launch. Then it applies 31 fixed rules and writes a memo where every figure carries its source label.</p>
             <p>Verdict is a deterministic agent by design: fixed published rules instead of a model, so every verdict is reproducible and auditable. The agent behavior is in the data collection, the fallback routing between sources, and the memo writing. No figure is generated by a language model.</p>
-            <p>The verdict fails only when a trap-class check fails: an active mint or freeze authority, a dangerous Token-2022 extension, a single-sided pool, no sell route, liquidity under the floor, one wallet over 25% of supply, fewer than 25 holders on an established pool, or a creator who bought big at launch and left. Softer findings count against a published budget (at most 2 soft fails, 4 warnings, 3 unchecked rules) before a token can pass. A pass means no trap-class flags were found. It never means safe, and every one of the 29 results stays on screen either way.</p>
+            <p>The verdict fails only when a trap-class check fails: an active mint or freeze authority, a dangerous Token-2022 extension, a single-sided pool, no sell route, liquidity under the floor, one wallet over 25% of supply, fewer than 25 holders on an established pool, or a creator who bought big at launch and left. Softer findings count against a published budget (at most 2 soft fails, 4 warnings, 3 unchecked rules) before a token can pass. A pass means no trap-class flags were found. It never means safe, and every one of the 31 results stays on screen either way.</p>
             <div class="flow-box" aria-label="Data flow diagram">
               <svg viewBox="0 0 720 340" role="img">
                 <defs>
@@ -515,7 +515,7 @@
                 <rect class="flow-node" x="20" y="288" width="130" height="44"/>
                 <text class="flow-text" x="85" y="308">pumpdata.fun</text><text class="flow-sub" x="85" y="323">launch record</text>
                 <rect class="flow-node-core" x="310" y="138" width="110" height="64"/>
-                <text class="flow-text" x="365" y="166">29 fixed rules</text><text class="flow-sub" x="365" y="183">no hidden score</text>
+                <text class="flow-text" x="365" y="166">31 fixed rules</text><text class="flow-sub" x="365" y="183">no hidden score</text>
                 <rect class="flow-node" x="570" y="52" width="130" height="44"/>
                 <text class="flow-text" x="635" y="72">Verdict</text><text class="flow-sub" x="635" y="87">pass, warn, fail</text>
                 <rect class="flow-node" x="570" y="148" width="130" height="44"/>
@@ -663,10 +663,10 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&":"
     ctx.fillStyle = glow;
     ctx.beginPath(); ctx.arc(cx, cy, R * 1.5, 0, Math.PI * 2); ctx.fill();
 
-    // 21 tick marks: one per published rule.
-    for (let i = 0; i < 21; i++) {
-      const a = (i / 21) * Math.PI * 2 - Math.PI / 2;
-      const lit = ((t * 0.5 + i / 21) % 1) < 0.12;
+    // 31 tick marks: one per published rule.
+    for (let i = 0; i < 31; i++) {
+      const a = (i / 31) * Math.PI * 2 - Math.PI / 2;
+      const lit = ((t * 0.5 + i / 31) % 1) < 0.12;
       ctx.strokeStyle = lit ? "rgba(20,241,149,0.9)" : "rgba(255,255,255,0.16)";
       ctx.lineWidth = lit ? 2 : 1.2;
       ctx.beginPath();
@@ -1041,7 +1041,7 @@ async function runCheck(mint) {
   const btn = $("checkBtn"), status = $("checkStatus");
   btn.disabled = true;
   status.className = "status-line";
-  status.textContent = "Running 29 rules against live data. This can take up to a minute.";
+  status.textContent = "Running 31 rules against live data. This can take up to a minute.";
   const wakeTimer = setTimeout(() => {
     status.textContent = "Server is waking up, first check can take a minute.";
   }, 5000);
@@ -1183,7 +1183,9 @@ const RULES = [
   ["lp_providers", "≥5 (PROPOSAL)", "2-4 (PROPOSAL)", "1 (PROPOSAL)", "RugCheck (totalLPProviders)"],
   ["social_presence", "website/social link present", "no links published (PROPOSAL, warn-only)", "none", "GeckoTerminal (token info) / DexScreener"],
   ["sell_route", "Jupiter sell route exists (quote)", "none", "no route despite ≥$1k reserve, not on curve", "Jupiter (swap quote)"],
-  ["ticker_collision", "no verified namesake, or this mint is the verified one", "different verified mint shares the ticker", "none", "Jupiter (token search)"]
+  ["ticker_collision", "no verified namesake, or this mint is the verified one", "different verified mint shares the ticker", "none", "Jupiter (token search)"],
+  ["fresh_wallet_share (sampled)", "sampled top holders under 7 days old hold ≤30% (PROPOSAL)", "30-50%; over 50% on a pool 7 days old or younger caps at warn (PROPOSAL)", ">50% on a pool older than 7 days (PROPOSAL)", "Solana RPC (bounded wallet-age sample)"],
+  ["same_funder_cluster (sampled)", "largest shared first funder ≤20% (PROPOSAL)", ">20%, or ≥3 wallets over 10% (PROPOSAL)", ">40% across ≥3 wallets (PROPOSAL)", "Solana RPC (bounded first-funder sample)"]
 ];
 $("rulesBody").innerHTML = RULES.map((r) =>
   "<tr><td class='mono'>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td><td>" + esc(r[2]) + "</td><td>" + esc(r[3]) + "</td><td class='src'>" + esc(r[4]) + "</td></tr>"

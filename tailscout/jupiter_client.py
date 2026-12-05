@@ -33,6 +33,7 @@ Nothing fabricated: missing fields stay None.
 from __future__ import annotations
 
 import json
+import http.client
 import time
 import urllib.error
 import urllib.parse
@@ -222,7 +223,7 @@ class JupiterClient:
                     continue
                 break
             except (urllib.error.URLError, TimeoutError, ValueError,
-                    OSError) as e:
+                    OSError, http.client.HTTPException) as e:
                 self.last_error = f"Jupiter {type(e).__name__}: {e}"
                 if attempt < self.retries - 1:
                     time.sleep(2 * (attempt + 1))
@@ -252,7 +253,7 @@ class JupiterClient:
                     body = None
                 return e.code, body
             except (urllib.error.URLError, TimeoutError, ValueError,
-                    OSError) as e:
+                    OSError, http.client.HTTPException) as e:
                 self.last_error = f"Jupiter {type(e).__name__}: {e}"
                 if attempt < self.retries - 1:
                     time.sleep(2 * (attempt + 1))

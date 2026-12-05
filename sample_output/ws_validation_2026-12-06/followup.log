@@ -1,0 +1,8 @@
+rerun BONK: None crit=None demoted=None fresh=None funder=None (7.3s)
+rerun RAY: None crit=None demoted=None fresh=None funder=None (7.5s)
+rerun QI: fail crit=['dev_already_sold'] demoted=False fresh=unknown funder=unknown (89.7s)
+trending-p1 failed RemoteDisconnected Remote end closed connection without response
+trending-p2 failed IncompleteRead IncompleteRead(7335 bytes read, 25798 more expected)
+new-p1 failed IncompleteRead IncompleteRead(9561 bytes read, 23155 more expected)
+FRESH: {'pass': 0, 'warn': 0, 'fail': 0} errors: 0
+DONE

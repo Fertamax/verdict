@@ -158,3 +158,73 @@ wording). Public RPC responses through this network truncate
 intermittently (IncompleteRead on roughly 22 KB signature pages;
 curl succeeds where urllib truncates), so reconstruction is
 best-effort and reports unknown rather than guessing.
+
+## Addendum: strengthening round (2026-12-06)
+
+Three workstreams, each tested and revalidated. Engine is now
+31 rules. Whitebox: 453 tests pass (33 new:
+`tests/test_exchange_wallets.py` for curated exchange labels,
+`tests/test_wallet_cluster.py` for the bounded wallet-age and
+first-funder sampling and rules 30-31; four count tests updated
+29 to 31).
+
+1. Launch-time validation (`launch-time-validation-2026-12-06.md`,
+   testing only, no threshold changes): 36 fresh pools, all
+   under 15 minutes old at scan time (the new-pools slice held
+   nothing older; the 1-24h range was not covered). PASS 2 /
+   WARN 6 / FAIL 28; every FAIL carried a critical hit
+   (single_sided_pool 17, single_holder 14, liquidity 10,
+   sell_route 1). Conclusion: at launch time the critical
+   structural signals fire on typical launches, good and bad,
+   so launch-time FAIL reads "too early to read as safe", not
+   "rug". The 2 PASSes show a clean launch structure can pass
+   within minutes.
+2. Hidden-wallet signals (rules 30-31, PROPOSAL, soft):
+   `fresh_wallet_share` and `same_funder_cluster`, sampled
+   over the top 6 non-infrastructure holders with a bounded
+   signature scan (200 signatures per wallet on public RPC,
+   1,000 on the Helius path; fewer than 5 resolved reads
+   UNKNOWN). Same-funder reads top holders, not launch buyers:
+   pumpdata publishes no bundle wallet list (verified live
+   2026-12-06). Live resolution on public RPC: wallet age
+   resolved for at least 5 of 6 sampled holders on 4 of 38
+   validation tokens (all read 0% fresh, PASS); first-funder
+   resolution never reached 5 (best 4 of 6), so rule 31 read
+   UNKNOWN throughout this run. The Helius path resolves
+   deeper; on public RPC the rules degrade honestly.
+3. Curated exchange labels (`tailscout/exchange_wallets.py`):
+   9 exchange hot wallets (Binance, OKX x2, Coinbase x2,
+   Kraken, Bybit, Gate, MEXC), each verified 2026-12-05 on
+   its own public Solscan account page. Wired into the
+   holders cohort split and the RugCheck top-10 cohort read;
+   RugCheck type tags still win, curated labels fill the gap,
+   display labels unchanged. A candidate public list with
+   placeholder-pattern addresses was rejected. No top-10 in
+   the validation set contained a curated wallet, so live
+   firing is unit-test evidence only; the list is a floor,
+   not a census.
+
+Robustness fix found during validation: truncated HTTP
+responses (IncompleteRead) crashed checks because clients
+caught OSError but not http.client.HTTPException. All fetch
+paths now catch it, and the CoinGecko/GT client converts
+exhausted-retry transport failures into ApiError so callers
+degrade to partial data. BONK and RAY re-runs stayed blocked
+by GT token-pools truncation on this network (clean ApiError,
+no crash); their verdicts from prior live checks stand.
+
+Revalidation (local server, 31-rule build, public keyless RPC;
+`sample_output/ws_validation_2026-12-06/`): rugs 10 FAIL / 0 /
+0 (unchanged). Survivors: 1 PASS (POPCAT) / 5 WARN / 4 FAIL
+(ORCA mint authority, MEW single holder, USDC/USDT regulated
+authority; BONK and RAY blocked by GT truncation, counted
+separately). Named dev-exit cases: QI WARN with demotion in
+the final pass (reserve $103,531, 10,124 holders; an earlier
+pass the same day read FAIL with one demotion condition unmet
+on live data, so QI sits near the boundary), ACT/Suzy/ANSEM
+FAIL. Fresh sample re-evaluated from the launch-time scan
+mints: 0 PASS / 4 WARN / 8 FAIL (most launch-time tokens had
+died within hours, the expected trenches pattern). Check
+latency with cluster sampling: median about 90 seconds per
+token on public RPC (was 5-15 seconds without it); results
+are cached 15 minutes per mint.

@@ -1,0 +1,42 @@
+== BONK (DezXAZ8z...) elapsed 159.5s
+{
+ "source": "solana-rpc-wallet-cluster via solana-rpc-public",
+ "sampled_holders": 8,
+ "sampled_share_pct": 38.21677639926787,
+ "age_resolved": 5,
+ "fresh_7d_share_pct": 0,
+ "fresh_24h_share_pct": 0,
+ "funder_resolved": 0,
+ "largest_funder_share_pct": null,
+ "largest_funder_wallets": 0,
+ "exchange_funded_share_pct": null,
+ "note": null
+}
+== Bottomicular (35ciKEAx...) elapsed 106.6s
+{
+ "source": "solana-rpc-wallet-cluster via solana-rpc-public",
+ "sampled_holders": 8,
+ "sampled_share_pct": 0.08846185003590008,
+ "age_resolved": 0,
+ "fresh_7d_share_pct": null,
+ "fresh_24h_share_pct": null,
+ "funder_resolved": 0,
+ "largest_funder_share_pct": null,
+ "largest_funder_wallets": 0,
+ "exchange_funded_share_pct": null,
+ "note": "no sampled wallet resolved within the 300-signature bound (solana-rpc-public IncompleteRead: IncompleteRead(18170 bytes read, 7255 more expected))"
+}
+== LIONHEART (HzQEvHSS...) elapsed 96.7s
+{
+ "source": "solana-rpc-wallet-cluster via solana-rpc-public",
+ "sampled_holders": 8,
+ "sampled_share_pct": 42.14640767186865,
+ "age_resolved": 0,
+ "fresh_7d_share_pct": null,
+ "fresh_24h_share_pct": null,
+ "funder_resolved": 0,
+ "largest_funder_share_pct": null,
+ "largest_funder_wallets": 0,
+ "exchange_funded_share_pct": null,
+ "note": "no sampled wallet resolved within the 300-signature bound (solana-rpc-public IncompleteRead: IncompleteRead(9410 bytes read, 13187 more expected))"
+}

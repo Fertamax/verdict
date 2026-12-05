@@ -47,7 +47,7 @@ STANDING_LINE = "Token type is not a safety signal."
 EXPLAINER = (
     "Token type describes what a token looks like, not whether "
     "it is safe. A meme can be honest and a project token can "
-    "still trap you. The 29 rules decide the verdict; the type "
+    "still trap you. The 31 rules decide the verdict; the type "
     "is context only and never changes it.")
 
 # CoinGecko category substrings (lowercase) that count as project

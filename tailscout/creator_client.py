@@ -74,6 +74,7 @@ cache file (--creator-cache) so repeat runs do not burn the free
 from __future__ import annotations
 
 import json
+import http.client
 import time
 import urllib.error
 import urllib.request
@@ -395,7 +396,7 @@ class CreatorClient:
                 if e.code == 404:
                     return {"_http_status": 404}
                 return None
-            except (urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
+            except (urllib.error.URLError, TimeoutError, ValueError, OSError, http.client.HTTPException) as e:
                 self.last_error = f"pumpdata {type(e).__name__}: {e}"
                 if attempt < self.retries - 1:
                     time.sleep(2 * (attempt + 1))

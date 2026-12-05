@@ -34,10 +34,13 @@ mint/marketCap/createdAt.
 from __future__ import annotations
 
 import json
+import http.client
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+
+from .exchange_wallets import is_exchange_wallet
 
 RUGCHECK_BASE = "https://api.rugcheck.xyz/v1"
 USER_AGENT = "tailscout/0.1 (+https://github.com/Fertamax)"
@@ -529,7 +532,11 @@ def parse_report(report: dict, now_ts: float | None = None) -> RugCheckData:
         pct = h.get("pct")
         if pct is None:
             continue
-        cohort = "unlabeled"
+        # Precedence mirrors holders_client._cohort_for: RugCheck
+        # type tag, then the curated public exchange list
+        # (tailscout.exchange_wallets), then a name-only tag,
+        # then a market match, else unlabeled.
+        cohort = None
         for key in (h.get("address"), h.get("owner")):
             if not key:
                 continue
@@ -540,13 +547,25 @@ def parse_report(report: dict, now_ts: float | None = None) -> RugCheckData:
                 if mapped:
                     cohort = mapped
                     break
-                if isinstance(meta.get("name"), str) and meta["name"].strip():
+        if cohort is None and (is_exchange_wallet(h.get("address"))
+                               or is_exchange_wallet(h.get("owner"))):
+            cohort = "exchange"
+        if cohort is None:
+            for key in (h.get("address"), h.get("owner")):
+                if not key:
+                    continue
+                meta = known.get(key)
+                if isinstance(meta, dict) \
+                        and isinstance(meta.get("name"), str) \
+                        and meta["name"].strip():
                     cohort = "other_labeled"
                     break
-        if cohort == "unlabeled" and (
+        if cohort is None and (
                 h.get("address") in market_set
                 or h.get("owner") in market_set):
             cohort = "pool_lp"
+        if cohort is None:
+            cohort = "unlabeled"
         cohorts[cohort] = cohorts.get(cohort, 0.0) + pct
     top10_cohorts = cohorts if cohorts else None
     top10_ex_infra = (sum(v for k, v in cohorts.items()
@@ -660,7 +679,7 @@ class RugCheckClient:
                     time.sleep(min(wait, 60))
                     continue
                 return None  # 400/404/429-exhausted: token unknown or limited
-            except (urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
+            except (urllib.error.URLError, TimeoutError, ValueError, OSError, http.client.HTTPException) as e:
                 self.last_error = f"{type(e).__name__}: {e}"
                 if attempt < self.retries - 1:
                     time.sleep(2 * (attempt + 1))

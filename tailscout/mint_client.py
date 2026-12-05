@@ -26,6 +26,7 @@ fabricated.
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import struct
 import time
@@ -330,7 +331,7 @@ class MintClient:
                     time.sleep(min(wait, 60))
                     continue
                 return None
-            except (urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
+            except (urllib.error.URLError, TimeoutError, ValueError, OSError, http.client.HTTPException) as e:
                 self.last_error = f"{type(e).__name__}: {e}"
                 if attempt < self.retries - 1:
                     time.sleep(2 * (attempt + 1))
