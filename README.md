@@ -463,7 +463,10 @@ python3 web/server.py        # or: ./web/run.sh
   rule table, and full memo), Trending (live scout cards), Rules
   (the 31 published rules), History (SQLite-backed recent checks),
   About (methodology, attribution, honest limits).
-- Live app: https://verdict-production-7525f284.up.railway.app
+- Live app: https://verdict-watch.pages.dev (the app itself; a
+  Cloudflare Pages worker proxies every request to the Railway
+  origin, so the address bar stays on the short domain). The
+  origin is https://verdict-production-7525f284.up.railway.app
   (Railway, deployed from this repo; the same server serves the
   web UI at `/` and the JSON API under `/api/*`). Checks run
   live against public data in keyless mode; set
@@ -472,9 +475,7 @@ python3 web/server.py        # or: ./web/run.sh
   trial keeps the service always on through the judging window;
   on the free plan after the trial the service may sleep after
   5 to 10 idle minutes and wake on the next request, and the
-  Check panel says so when the first request is slow. The short
-  link https://verdict-watch.pages.dev redirects to the live
-  app.
+  Check panel says so when the first request is slow.
 - History on ephemeral hosts: ephemeral storage wipes
   `verdict.db` on redeploy, so on boot an empty checks table is seeded
   from the saved 2026-12-04 live-run history in
