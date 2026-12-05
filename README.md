@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 21-rule engine, with 256
+brief, and a web app all run on the same 29-rule engine, with 314
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 2026-12-15). Not submitted yet.
 
@@ -351,7 +351,7 @@ client to CoinGecko automatically.
 
 ## Web app
 
-A judge-runnable web UI wraps the same 21-rule engine. Python
+A judge-runnable web UI wraps the same 29-rule engine. Python
 stdlib only (`http.server` + SQLite); no install step, no build.
 
 ```bash
@@ -378,7 +378,7 @@ python3 web/server.py        # or: ./web/run.sh
   pointer-events none, `prefers-reduced-motion` respected).
   Panels: Check (paste a mint, get the verdict card, key figures,
   rule table, and full memo), Trending (live scout cards), Rules
-  (the 21 published rules), History (SQLite-backed recent checks),
+  (the 29 published rules), History (SQLite-backed recent checks),
   About (methodology, attribution, honest limits).
 - Live app: https://verdict-production-7525f284.up.railway.app
   (Railway, deployed from this repo; the same server serves the
@@ -404,7 +404,7 @@ python3 web/server.py        # or: ./web/run.sh
   capture the Check panel with a live verdict and the Trending
   panel before submitting.
 
-## Vetting rules (21 rules)
+## Vetting rules (29 rules)
 
 Full table with sources lives in `tailscout/rules.py`. Thresholds
 marked PROPOSAL are Verdict proposals, not sourced constants.
@@ -432,6 +432,14 @@ marked PROPOSAL are Verdict proposals, not sourced constants.
 | 19 | dev_already_sold | dev holds most of launch buy | >=50% of launch buy sold or moved (PROPOSAL) | >=90% of launch buy sold or moved (PROPOSAL) | pumpdata.fun (launch record) + Solana RPC (payer balance) |
 | 20 | bundle_still_held | launch buyers hold <10% | launch buyers hold 10-25% (PROPOSAL) | launch buyers hold >=25% | pumpdata.fun (launch record) |
 | 21 | wash_churn (sampled) | rapid round trips ≤35% (PROPOSAL) | 35-65% (PROPOSAL) | >65% (PROPOSAL) | GeckoTerminal (sampled trades) |
+| 22 | token2022_extended_controls | classic SPL, or no extended controls | confidential transfers / scaled-UI or interest-bearing with live authority / mint close authority |, | Solana RPC (mint account) |
+| 23 | single_holder | ≤10% (PROPOSAL) | 10-25% (PROPOSAL) | >25% (PROPOSAL) | RugCheck (topHolders ex-pool) |
+| 24 | holder_count | ≥200 (PROPOSAL) | 25-199 (PROPOSAL) | <25 (PROPOSAL) | GeckoTerminal / Jupiter / RugCheck |
+| 25 | liquidity_ratio | ≥5% of market value (PROPOSAL) | 1-5% (PROPOSAL) | <1% (PROPOSAL) | Jupiter (total liquidity) / GeckoTerminal |
+| 26 | lp_providers | ≥5 (PROPOSAL) | 2-4 (PROPOSAL) | 1 (PROPOSAL) | RugCheck (totalLPProviders) |
+| 27 | social_presence | website/social link present | no links published (PROPOSAL, warn-only) |, | GeckoTerminal (token info) / DexScreener |
+| 28 | sell_route | Jupiter sell route exists (quote) | no route despite ≥$1k reserve, not on curve |, | Jupiter (swap quote) |
+| 29 | ticker_collision | no verified namesake, or this mint is the verified one | different verified mint shares the ticker |, | Jupiter (token search) |
 
 ## Honest limits and roadmap
 
@@ -472,7 +480,7 @@ populated; and the hosted service runs keyless on the
 GeckoTerminal public API unless `COINGECKO_API_KEY` and
 `COINGECKO_PLAN` are set in the Railway dashboard, in which case
 the same checks run on CoinGecko data. Keyless and keyed modes
-run the identical 21 rules; only the pool and token-info source
+run the identical 29 rules; only the pool and token-info source
 changes, and every figure keeps its source label either way.
 
 A green result filters common traps only. It is not a safety
