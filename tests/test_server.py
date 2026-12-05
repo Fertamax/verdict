@@ -129,5 +129,54 @@ class TestCorsHeaders(unittest.TestCase):
         self.assertIn("Access-Control-Allow-Methods", names)
 
 
+class TestCacheWindows(unittest.TestCase):
+    """Trending refreshes every 5 minutes; per-check cache stays 15."""
+
+    def test_trending_cache_is_five_minutes(self):
+        self.assertEqual(server.TRENDING_CACHE_SECONDS, 5 * 60)
+
+    def test_per_check_cache_stays_fifteen_minutes(self):
+        self.assertEqual(server.CACHE_SECONDS, 15 * 60)
+
+    def test_chart_cache_is_five_minutes(self):
+        self.assertEqual(server.CHART_CACHE_SECONDS, 5 * 60)
+
+
+class TestTrendingCacheBehavior(unittest.TestCase):
+    """Second trending call inside the window serves the cached payload."""
+
+    def setUp(self):
+        import time
+        self._time = time
+        self._saved = dict(server._trending_cache)
+        server._trending_cache["at"] = 0.0
+        server._trending_cache["payload"] = None
+
+    def tearDown(self):
+        server._trending_cache.update(self._saved)
+
+    def test_cache_hit_within_window(self):
+        from unittest.mock import patch
+        with patch.object(server._client, "trending_pools",
+                          return_value=[]) as pools:
+            first = server.trending()
+            second = server.trending()
+        self.assertFalse(first["cached"])
+        self.assertTrue(second["cached"])
+        pools.assert_called_once()
+
+    def test_cache_expires_after_window(self):
+        from unittest.mock import patch
+        with patch.object(server._client, "trending_pools",
+                          return_value=[]) as pools:
+            server.trending()
+            server._trending_cache["at"] = (
+                self._time.monotonic()
+                - server.TRENDING_CACHE_SECONDS - 1)
+            again = server.trending()
+        self.assertFalse(again["cached"])
+        self.assertEqual(pools.call_count, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
