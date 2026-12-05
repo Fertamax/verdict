@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 31-rule engine, with 453
+brief, and a web app all run on the same 31-rule engine, with 467
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 16 Dec 2026 06:59 WIB).
 Not submitted yet.
@@ -171,6 +171,15 @@ public path, and result sources name the endpoint that served them
 kept in an external vault (for example Muse's Secure Vault)
 cannot be read by this code; local Helius use requires your own
 key in `.env`. The key is never printed, logged, or committed.
+
+Inside Muse there is a third path: set `HELIUS_VIA_CONNECTOR=1`
+and the transport routes primary calls through the custom.helius
+connector helper subprocess, which applies the Secure Vault
+surrogate itself. No key exists in the Verdict process, its
+environment, or any file; the public RPC stays the per-call
+fallback, and the 10,000 signature-scan cap applies. This mode
+is explicit opt-in only and changes nothing standalone or on the
+hosted service.
 
 ## How RugCheck is used
 
@@ -687,7 +696,7 @@ financial advice.
 
 ## Testing
 
-453 automated tests pass (`python3 -m unittest discover -s tests`),
+467 automated tests pass (`python3 -m unittest discover -s tests`),
 including `tests/test_a2_calibration.py` for the A2 aggregation,
 gates, demotions, and holder cohort split,
 `tests/test_unknown_explanations.py` for the detailed unknown
