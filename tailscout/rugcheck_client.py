@@ -90,6 +90,11 @@ class RugCheckData:
     cliff_share_pct: float | None = None  # max single-date share of locker USD
     cliff_unlock_ts: int | None = None
     cliff_usd: float = 0.0
+    # Raw locker entries (key = lock account for Jupiter/Streamflow,
+    # LP mint for Raydium AMM v4 aggregates; verified live 2026-12-05).
+    # Consumed by tailscout.locker_client to read cancel/recipient
+    # permissions from the lock accounts themselves via Solana RPC.
+    lockers: list[dict] = field(default_factory=list)
     # Creator fields (creator-history rule): `creator` is the creator
     # FIELD (rotation-blind); `creatorTokens` was null on every token
     # probed live 2026-12-04. Count excludes this mint; rugged flags
@@ -140,6 +145,7 @@ class RugCheckData:
             "cliff_share_pct": self.cliff_share_pct,
             "cliff_unlock_ts": self.cliff_unlock_ts,
             "cliff_usd": self.cliff_usd,
+            "lockers": self.lockers,
             "creator": self.creator,
             "creator_tokens_count": self.creator_tokens_count,
             "creator_tokens_rugged": self.creator_tokens_rugged,
@@ -216,6 +222,37 @@ def weighted_burned_pct(report: dict) -> float | None:
     if den <= 0:
         return None
     return num / den
+
+
+def _locker_entries(report: dict) -> list[dict]:
+    """Raw RugCheck `lockers` entries as a list, for locker_client.
+
+    The dict key is the lock account address for Jupiter Lock and
+    Streamflow (verified live 2026-12-05 on BONK: key account owner
+    is the locker program and parses against the program layout),
+    and the LP mint for Raydium AMM v4 per-market aggregates
+    (key account is an 82-byte SPL mint; tokenAccount is the zero
+    pubkey). Entries carry only {programID, tokenAccount, owner,
+    uri, unlockDate, usdcLocked, type} — permissions live in the
+    lock accounts, not in this report.
+    """
+    lockers = report.get("lockers") or {}
+    out: list[dict] = []
+    if not isinstance(lockers, dict):
+        return out
+    for key, entry in lockers.items():
+        if not isinstance(entry, dict):
+            continue
+        unlock = entry.get("unlockDate")
+        out.append({
+            "key": str(key),
+            "program_id": entry.get("programID"),
+            "token_account": entry.get("tokenAccount"),
+            "unlock_ts": int(unlock) if isinstance(unlock, (int, float)) else 0,
+            "usdc_locked": _f(entry.get("usdcLocked")) or 0.0,
+            "type": entry.get("type"),
+        })
+    return out
 
 
 def _locker_summary(report: dict, now_ts: float) -> dict:
@@ -437,6 +474,7 @@ def parse_report(report: dict, now_ts: float | None = None) -> RugCheckData:
         cliff_share_pct=lockers["cliff_share_pct"],
         cliff_unlock_ts=lockers["cliff_unlock_ts"],
         cliff_usd=lockers["cliff_usd"],
+        lockers=_locker_entries(report),
         creator=creator,
         creator_tokens_count=ct_count,
         creator_tokens_rugged=ct_rugged,

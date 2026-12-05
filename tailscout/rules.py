@@ -63,20 +63,42 @@ Gap-closing round 2 (risk-references-round2-2026-12-04.md):
   hard-warn line). Sourced thresholds. Wash flow is balanced, the
   opposite signature of buy_sell_ratio, this catches turnover
   inflation, not per-wallet churn.
+- wash_churn (sampled, spike 2026-12-05): per-wallet buy-sell
+  churn from the last-300 pool trades (GeckoTerminal public trades
+  endpoint, keyless, 1 call; tailscout.trades_client). Gating
+  metric is rapid round-trip share (same fee-payer wallet buys and
+  sells within 5 minutes, volume-matched). Bands PASS <=35% /
+  WARN 35-65% / FAIL >65% are PROPOSAL extreme-only lines: the
+  2026-12-05 live spike measured BONK 23.9%, WIF 2.6%, BB84 1.9%
+  rapid share at a 5-minute window (plain matched share was
+  43-68% on the same pools, driven by arbitrage/scalping bots, so
+  it is reported but never gated on). Minimum sample 30 trades /
+  5 wallets / $50 sampled volume, else UNKNOWN. Labeled
+  "sampled" everywhere; wallet = tx fee payer (GT
+  tx_from_address).
 - single_sided_pool: evaluated pool's per-side reserves from
   RugCheck markets[].lp baseUSD/quoteUSD (GT pool attrs carry no
   per-side reserves). FAIL when one side is 0 (LIBRA pattern, two
   independent write-ups) or <0.1% of combined USD (PROPOSAL
   near-zero line). UNKNOWN when the evaluated pool is not in
   RugCheck markets.
-- lp_lock_permissions: lock cancel/recipient-change permissions are
-  NOT exposed by RugCheck (locker entries carry only type +
-  unlockDate + usdcLocked; verified live 2026-12-04). The rule
-  therefore reports UNKNOWN for permissions and surfaces what IS
-  exposed: locker types + cliff concentration (share of locker USD
-  unlocking on a single date; >50% WARN, PROPOSAL line). Burned LP
-  PASSes (no lock permissions apply). Permissions themselves need a
-  locker-program account read, not fabricated here.
+- lp_lock_permissions: RugCheck does NOT expose cancel/
+  recipient-change permissions (locker entries carry only type +
+  unlockDate + usdcLocked; verified live 2026-12-04), but the lock
+  accounts themselves do. tailscout.locker_client reads them via
+  Solana RPC (Jupiter Lock VestingEscrow cancel_mode /
+  update_recipient_mode; Streamflow cancelable/transferable flags;
+  layouts verified live 2026-12-05 against RugCheck unlockDate).
+  Raydium AMM v4 locker entries are per-market LP-mint aggregates
+  with no lock account, and Raydium Burn & Earn has no unlock
+  instruction at all. Burned LP PASSes (no lock permissions
+  apply). A lock its creator can cancel WARNs (PROPOSAL: a
+  revocable lock is a weak lock; sources call creator-cancelable
+  locks a much weaker guarantee but give no hard line). Cliff
+  concentration (share of locker USD unlocking on a single date;
+  >50% WARN, PROPOSAL line) still applies. Without locker-account
+  data the rule reports UNKNOWN for permissions and surfaces
+  locker types + cliff concentration instead.
 - pool_provenance: pump.fun graduation (BondingCurve complete) or
   burned LP PASSes; a non-graduated pool with LP locked <90% WARNs
   (Dexsnipe: 68% of hand-opened pools fully withdrawn; Andy's trace:
@@ -91,11 +113,14 @@ Gap-closing round 2 (risk-references-round2-2026-12-04.md):
   dangerous states are assessed by token2022_extensions, not here.
   DefaultAccountState needs no latent check: its update authority
   is the mint freeze authority, already covered by freeze_authority.
-Still uncovered (honest gaps): per-wallet wash churn (needs trade
-stream), lock cancel/recipient permissions (needs locker-program
-account reads), bundle/dev-sold for non-pump.fun launches (no free
-launch record; pumpdata groups buys by first-10s window, not exact
-slot, accepted as a labeled proxy).
+Still uncovered (honest gaps): lock permissions for locker
+programs other than Jupiter Lock / Streamflow / Raydium (no
+parser; reported unverifiable), bundle/dev-sold for
+non-pump.fun launches (no free launch record; pumpdata groups buys
+by first-10s window, not exact slot, accepted as a labeled proxy).
+Per-wallet wash churn was in this list until the 2026-12-05 spike
+found the keyless GeckoTerminal trades endpoint (see wash_churn
+above); it is a sampled signal, not a full-history wash audit.
 
 UNKNOWN-reduction round (2026-12-05, unknown-analysis-2026-12-05.md):
 labeled fallbacks added where a second free source publishes the
@@ -211,6 +236,13 @@ RULE_NOTES = {
         "This compares trading volume to the money in the pool. "
         "Volume many times larger than the pool usually means the "
         "same money is being traded back and forth to fake activity."),
+    "wash_churn": (
+        "This looks at the most recent trades in the pool and "
+        "measures how much of the volume comes from wallets that "
+        "buy and then quickly sell again, within minutes. Some of "
+        "that is normal bot and arbitrage activity, so only extreme "
+        "levels count against a token. It is a sample of recent "
+        "trades, not the full history."),
     "single_sided_pool": (
         "A healthy pool holds both the token and the money to trade "
         "against it. If one side is empty, the pool is a shell that "
@@ -218,8 +250,9 @@ RULE_NOTES = {
     "lp_lock_permissions": (
         "Some lock services let the creator cancel the lock or "
         "change who receives the tokens at unlock. When that is "
-        "possible, a lock is only a promise, so this stays unknown "
-        "when the data does not show it."),
+        "possible, a lock is only a promise, so this reads the lock "
+        "accounts on-chain where it can and stays unknown where "
+        "the data does not show it."),
     "pool_provenance": (
         "This checks where the trading pool came from. Pools created "
         "by a launchpad graduation follow fixed rules, while "
@@ -324,7 +357,8 @@ def _mf(mint, key: str):
 def evaluate(pool: dict, info: dict, now: datetime | None = None,
              rugcheck=None, mint=None, curve_stage: str | None = None,
              dex_id: str | None = None, creator=None,
-             launch=None, dexscreener=None, jupiter=None) -> Verdict:
+             launch=None, dexscreener=None, jupiter=None,
+             trades=None, locker=None) -> Verdict:
     """Apply all rules.
 
     `pool` = pool attributes, `info` = token/info attributes,
@@ -352,7 +386,17 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     `jupiter` = JupiterToken (or dict with mint_authority_disabled /
     freeze_authority_disabled / top_holders_pct / dev_balance_pct /
     dev_mints / launchpad / graduated_pool) or None; labeled
-    fallbacks only, never overrides a primary source.
+    fallbacks only, never overrides a primary source,
+    `trades` = ChurnData (or dict with sample_n / unique_wallets /
+    total_volume_usd / window_span_min / both_sides_share_pct /
+    matched_share_pct / rapid_share_pct / rapid_window_min) or None
+    when the sampled pool trades were not fetched,
+    `locker` = LockerData (or dict with locks_total / locks_active /
+    locks_cancelled / locks_unverified / aggregates /
+    any_creator_cancelable / any_recipient_cancelable /
+    any_recipient_changeable / all_verified_non_cancelable) or None
+    when lock accounts were not read; on-chain cancel/recipient
+    permissions for lp_lock_permissions.
     """
     now = now or datetime.now(timezone.utc)
     token = info.get("address") or pool.get("address") or "?"
@@ -732,16 +776,91 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
     burned_cover = (lp is not None and lp >= 90 and burned is not None
                     and burned >= 0.9 * lp)
 
-    # 15. LP lock permissions (round 2): RugCheck does NOT expose
-    # cancel/recipient-change permissions, report UNKNOWN honestly,
-    # surface locker types + cliff concentration instead.
+    # 15. LP lock permissions: RugCheck does NOT expose cancel/
+    # recipient-change permissions, but the lock accounts do.
+    # tailscout.locker_client reads them via Solana RPC (Jupiter
+    # Lock / Streamflow layouts verified live 2026-12-05). Without
+    # locker-account data, report UNKNOWN honestly and surface
+    # locker types + cliff concentration instead. A creator-
+    # cancelable lock WARNs (PROPOSAL: a revocable lock is a weak
+    # lock; no source gives a hard FAIL line).
     cliff = _f(_rc(rugcheck, "cliff_share_pct"))
     locker_types = _rc(rugcheck, "locker_types") or []
     types_txt = ", ".join(str(t) for t in locker_types) or "none listed"
+    lk_total = _rc(locker, "locks_total")
+    lk_total = int(lk_total) if isinstance(lk_total, (int, float)) else 0
+    lk_active = _rc(locker, "locks_active")
+    lk_active = int(lk_active) if isinstance(lk_active, (int, float)) else 0
+    lk_cancelled = _rc(locker, "locks_cancelled")
+    lk_cancelled = (int(lk_cancelled)
+                    if isinstance(lk_cancelled, (int, float)) else 0)
+    lk_unverified = _rc(locker, "locks_unverified")
+    lk_unverified = (int(lk_unverified)
+                     if isinstance(lk_unverified, (int, float)) else 0)
+    lk_aggregates = _rc(locker, "aggregates")
+    lk_aggregates = (int(lk_aggregates)
+                     if isinstance(lk_aggregates, (int, float)) else 0)
     if burned_cover:
         v.results.append(RuleResult(
             "lp_lock_permissions", PASS,
             f"LP burned {burned:.1f}%, no lock permissions apply (RugCheck)"))
+    elif locker is not None and lk_total > 0:
+        recip_note = ("; recipient can be changed on at least one lock"
+                      if _rc(locker, "any_recipient_changeable") else "")
+        cancelled_note = (f"; {lk_cancelled} listed lock(s) already "
+                          "cancelled on-chain and excluded"
+                          if lk_cancelled else "")
+        if _rc(locker, "any_creator_cancelable"):
+            v.results.append(RuleResult(
+                "lp_lock_permissions", WARN,
+                f"a lock can be cancelled by its creator "
+                f"({lk_active} active lock(s) read on-chain; cancelling "
+                f"returns unvested LP to the creator, so the lock is "
+                f"revocable — PROPOSAL weak-lock line{recip_note}"
+                f"{cancelled_note}; Solana RPC locker accounts)"))
+        elif _rc(locker, "any_recipient_cancelable"):
+            v.results.append(RuleResult(
+                "lp_lock_permissions", WARN,
+                f"a lock can be cancelled by its recipient "
+                f"({lk_active} active lock(s) read on-chain; cancelling "
+                f"returns unvested LP to the creator, so the lock is "
+                f"revocable — PROPOSAL weak-lock line{recip_note}"
+                f"{cancelled_note}; Solana RPC locker accounts)"))
+        elif cliff is not None and cliff > 50 and lk_active > 0:
+            v.results.append(RuleResult(
+                "lp_lock_permissions", WARN,
+                f"{cliff:.0f}% of locked USD unlocks on a single date "
+                f"(cliff, >50% PROPOSAL line); permissions read "
+                f"on-chain: no active lock is cancelable"
+                f"{recip_note}{cancelled_note} "
+                "(Solana RPC locker accounts)"))
+        elif _rc(locker, "all_verified_non_cancelable"):
+            v.results.append(RuleResult(
+                "lp_lock_permissions", PASS,
+                f"no active lock can be cancelled ({lk_active} lock(s) "
+                f"read on-chain{recip_note}{cancelled_note}; "
+                "Solana RPC locker accounts)"))
+        elif lk_active == 0 and lk_cancelled > 0 and lk_unverified == 0:
+            v.results.append(RuleResult(
+                "lp_lock_permissions", UNKNOWN,
+                "all listed locks are already cancelled on-chain, no "
+                "active lock permissions to assess "
+                "(Solana RPC locker accounts)"))
+        else:
+            v.results.append(RuleResult(
+                "lp_lock_permissions", UNKNOWN,
+                f"lock permissions verified for {lk_active} active "
+                f"lock(s) on-chain, but {lk_unverified} lock(s) could "
+                f"not be read (unknown locker program, closed account, "
+                f"or layout guard failed), so permissions cannot be "
+                f"fully verified{cancelled_note}"))
+    elif locker is not None and lk_aggregates > 0:
+        v.results.append(RuleResult(
+            "lp_lock_permissions", UNKNOWN,
+            "Raydium locker entries are per-market LP aggregates "
+            "(key is the LP mint, no lock account exists to read), "
+            "lock permissions unverifiable (Solana RPC locker "
+            "accounts checked)"))
     elif lockers_present:
         if cliff is not None and cliff > 50:
             v.results.append(RuleResult(
@@ -1018,6 +1137,73 @@ def evaluate(pool: dict, info: dict, now: datetime | None = None,
                 f"launch-window buyers ({buyers_txt}{creation_txt}) "
                 f"still hold {hold_now:.1f}% of supply "
                 f"(<10%; {launch_src})"))
+
+    # 21. Wash churn (sampled): per-wallet rapid round trips in the
+    # last-300 pool trades (GeckoTerminal public trades, keyless,
+    # 1 call; tailscout.trades_client). Gating metric is rapid
+    # round-trip share (same fee-payer wallet buys and sells within
+    # the rapid window, volume-matched). Bands PASS <=35% / WARN
+    # 35-65% / FAIL >65% are PROPOSAL extreme-only lines calibrated
+    # on the 2026-12-05 live spike (BONK 23.9%, WIF 2.6%, BB84
+    # 1.9% at a 5-minute window): arbitrage/scalping bots churn on
+    # healthy pools too, so only extreme churn counts. Plain
+    # matched share (43-68% on those same pools) is reported for
+    # context but never gated on.
+    churn_n = _rc(trades, "sample_n")
+    churn_n = (int(churn_n) if isinstance(churn_n, (int, float))
+               and not isinstance(churn_n, bool) else None)
+    churn_wallets = _rc(trades, "unique_wallets")
+    churn_wallets = (int(churn_wallets)
+                     if isinstance(churn_wallets, (int, float))
+                     and not isinstance(churn_wallets, bool) else None)
+    churn_vol = _f(_rc(trades, "total_volume_usd"))
+    rapid = _f(_rc(trades, "rapid_share_pct"))
+    if trades is None:
+        v.results.append(RuleResult(
+            "wash_churn", UNKNOWN,
+            "sampled pool trades not fetched (--no-trades or client "
+            "absent); per-wallet churn unverifiable"))
+    elif (churn_n is None or churn_n < 30 or churn_wallets is None
+          or churn_wallets < 5 or churn_vol is None or churn_vol < 50
+          or rapid is None):
+        v.results.append(RuleResult(
+            "wash_churn", UNKNOWN,
+            f"sample too small to judge churn (sampled "
+            f"{churn_n if churn_n is not None else '?'} trades, "
+            f"{churn_wallets if churn_wallets is not None else '?'} "
+            f"wallets, ${churn_vol:,.0f} volume; need >=30 trades, "
+            f">=5 wallets, >=$50; GeckoTerminal sampled trades)"
+            if churn_vol is not None else
+            "sampled trades carry no usable volume, churn "
+            "unverifiable (GeckoTerminal sampled trades)"))
+    else:
+        matched = _f(_rc(trades, "matched_share_pct"))
+        both = _f(_rc(trades, "both_sides_share_pct"))
+        span = _f(_rc(trades, "window_span_min"))
+        win = _f(_rc(trades, "rapid_window_min")) or 5.0
+        ctx = (f"matched round-trip {matched:.0f}%"
+               if matched is not None else "matched n/a")
+        if both is not None:
+            ctx += f", both-sides {both:.0f}%"
+        span_txt = (f" over {span:.0f} min" if span is not None else "")
+        base = (f"sampled rapid churn {rapid:.1f}% (same wallet buys "
+                f"and sells within {win:.0f} min; {ctx}; sample: "
+                f"{churn_n} trades, {churn_wallets} wallets, "
+                f"${churn_vol:,.0f}{span_txt}; wallet = tx fee payer; "
+                f"GeckoTerminal sampled trades)")
+        if rapid > 65:
+            v.results.append(RuleResult(
+                "wash_churn", FAIL,
+                f"{base} (>65% PROPOSAL extreme-churn line)"))
+        elif rapid > 35:
+            v.results.append(RuleResult(
+                "wash_churn", WARN,
+                f"{base} (>35% PROPOSAL line; bots/arbitrage also "
+                "churn, read with wash_proxy)"))
+        else:
+            v.results.append(RuleResult(
+                "wash_churn", PASS,
+                f"{base} (<=35% PROPOSAL line)"))
 
     # Attach the plain-English note for each rule (RULE_NOTES).
     for r in v.results:

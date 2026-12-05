@@ -63,6 +63,7 @@ _RULE_SOURCE = {
     "creator_history": "creator",
     "dev_already_sold": "dev_sold",
     "bundle_still_held": "launch_bundle",
+    "wash_churn": "wash_churn",
 }
 
 _SOURCE_LABEL = {
@@ -82,6 +83,7 @@ _SOURCE_LABEL = {
     "pumpdata-launch+solana-rpc-balance":
         "pumpdata.fun (launch record) + Solana RPC (payer balance)",
     "pumpdata-deployer": "pumpdata.fun (deployer record)",
+    "geckoterminal-trades": "GeckoTerminal (sampled trades)",
     "rugcheck-creator": "RugCheck (creator field)",
     "unavailable": "unavailable",
 }
@@ -178,12 +180,14 @@ def _caveats(entry: dict, now: datetime) -> list[str]:
         out.append(f"Creator-history fetch failed: {entry['creator_error']}.")
     if entry.get("launch_error"):
         out.append(f"Launch-bundle fetch failed: {entry['launch_error']}.")
+    if entry.get("trades_error"):
+        out.append(f"Sampled-trades fetch failed: {entry['trades_error']}.")
     out.append(
         "Thresholds marked PROPOSAL in rule reasons (transfer-fee 10%, "
         "90-day lock line, insider 10/30% bands, 25% soon-unlock "
         "materiality, 0.1% near-single-sided line, 50% lock-cliff line, "
-        "dev-exit 90/50% lines, bundle 10% line) "
-        "are Verdict proposals, not sourced constants.")
+        "dev-exit 90/50% lines, bundle 10% line, sampled-churn 35/65% "
+        "lines) are Verdict proposals, not sourced constants.")
     if entry.get("info_error"):
         out.append(f"Token info fetch failed: {entry['info_error']}.")
     out.append(
@@ -247,6 +251,13 @@ def render_memo(entry: dict, now: datetime | None = None) -> str:
     else:
         turnover_txt = "unknown"
 
+    trades_entry = entry.get("trades") or {}
+    rapid_pct = _f(trades_entry.get("rapid_share_pct"))
+    if rapid_pct is not None:
+        churn_txt = f"{rapid_pct:.1f}% rapid round trips (sampled)"
+    else:
+        churn_txt = "unknown"
+
     lines = [
         f"# Verdict memo: {symbol}",
         "",
@@ -266,6 +277,7 @@ def render_memo(entry: dict, now: datetime | None = None) -> str:
         f"| FDV | {_fmt_usd(entry.get('fdv_usd'))} | {_source_label(sources, 'pools')} |",
         f"| Volume 24h | {_fmt_usd((entry.get('volume_usd') or {}).get('h24') if isinstance(entry.get('volume_usd'), dict) else entry.get('volume_usd'))} | {_source_label(sources, 'pools')} |",
         f"| Volume/liquidity 24h | {turnover_txt} | {_source_label(sources, 'wash')} |",
+        f"| Sampled wash churn | {churn_txt} | {_source_label(sources, 'wash_churn')} |",
         f"| LP locked | {_fmt_pct(rc.get('lp_locked_pct'))} | {_source_label(sources, 'lp_locked')} |",
         f"| LP burned | {_fmt_pct(rc.get('burned_pct'))} | {_source_label(sources, 'lp_lock_quality')} |",
         f"| Lock cliff share | {_fmt_pct(rc.get('cliff_share_pct'))} | {_source_label(sources, 'lock_permissions')} |",

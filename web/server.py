@@ -1,6 +1,6 @@
 """Verdict web app backend (Python stdlib only).
 
-Serves the single-page UI and wraps the existing 20-rule engine
+Serves the single-page UI and wraps the existing 21-rule engine
 (tailscout.scout pipeline) behind JSON endpoints:
 
     GET /                      -> index.html
@@ -45,11 +45,13 @@ from tailscout.creator_client import CreatorClient  # noqa: E402
 from tailscout.dexscreener_client import DexScreenerClient  # noqa: E402
 from tailscout.jupiter_client import JupiterClient  # noqa: E402
 from tailscout.launch_client import LaunchClient  # noqa: E402
+from tailscout.locker_client import LockerClient  # noqa: E402
 from tailscout.memo import ATTRIBUTION, proof_hash, render_memo  # noqa: E402
 from tailscout.mint_client import MintClient  # noqa: E402
 from tailscout.pumpfun_client import PumpFunClient  # noqa: E402
 from tailscout.rugcheck_client import RugCheckClient  # noqa: E402
 from tailscout.rules import evaluate  # noqa: E402
+from tailscout.trades_client import TradesClient  # noqa: E402
 
 DB_PATH = WEB_DIR / "verdict.db"
 SEED_PATH = ROOT / "sample_output" / "web_2026-12-04" / "history.json"
@@ -70,6 +72,8 @@ _creator_client = CreatorClient(min_interval=1.0, rpc_min_interval=1.0)
 _launch_client = LaunchClient(min_interval=1.0, rpc_min_interval=1.0)
 _dexscreener = DexScreenerClient()
 _jupiter = JupiterClient()
+_locker_client = LockerClient(min_interval=1.0)
+_trades = TradesClient()
 _eval_lock = threading.Lock()
 _db_lock = threading.Lock()
 _trending_cache: dict = {"at": 0.0, "payload": None}
@@ -291,11 +295,15 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
     dex_id = _dex_id(pool)
     ds_data = _dexscreener.get(addr, attrs.get("address"))
     jup_data = _jupiter.get(addr)
+    trades_data = _trades.get(attrs.get("address"))
+    locker_data = (_locker_client.get(rc_data.lockers)
+                   if rc_data is not None and rc_data.lockers else None)
     verdict = evaluate(
         attrs, info, rugcheck=rc_data, mint=mint_data,
         curve_stage=(curve_data.stage if curve_data is not None else None),
         dex_id=dex_id, creator=creator_data, launch=launch_data,
-        dexscreener=ds_data, jupiter=jup_data)
+        dexscreener=ds_data, jupiter=jup_data, trades=trades_data,
+        locker=locker_data)
     entry = verdict.to_dict()
     entry["token"] = addr
     backend = "coingecko" if _client.use_coingecko else "geckoterminal"
@@ -336,7 +344,9 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
                              in (rc_data.market_pubkeys or [])
                              else "dexscreener-pair"
                              if ds_data is not None else "unavailable"),
-            "lock_permissions": ("rugcheck-lockers"
+            "lock_permissions": ("solana-rpc-lockers"
+                                 if locker_data is not None
+                                 else "rugcheck-lockers"
                                  if rc_data is not None else "unavailable"),
             "provenance": ("solana-rpc-pumpfun"
                            if curve_data is not None else "unavailable"),
@@ -348,6 +358,8 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
                               if launch_data is not None else "unavailable"),
             "dev_sold": (launch_data.source
                          if launch_data is not None else "unavailable"),
+            "wash_churn": (trades_data.source
+                           if trades_data is not None else "unavailable"),
         },
     })
     if curve_data is not None:
@@ -378,6 +390,14 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
         entry["jupiter"] = jup_data.to_dict()
     elif _jupiter.last_error:
         entry["jupiter_error"] = _jupiter.last_error
+    if trades_data is not None:
+        entry["trades"] = trades_data.to_dict()
+    elif _trades.last_error:
+        entry["trades_error"] = _trades.last_error
+    if locker_data is not None:
+        entry["lockers"] = locker_data.to_dict()
+    elif _locker_client.last_error:
+        entry["lockers_error"] = _locker_client.last_error
     if info_error:
         entry["info_error"] = info_error
     return entry

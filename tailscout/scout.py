@@ -24,11 +24,13 @@ from .creator_client import CreatorClient
 from .dexscreener_client import DexScreenerClient
 from .jupiter_client import JupiterClient
 from .launch_client import LaunchClient
+from .locker_client import LockerClient
 from .memo import memo_filename, render_memo
 from .mint_client import MintClient
 from .pumpfun_client import PumpFunClient
 from .rugcheck_client import RugCheckClient
 from .rules import evaluate
+from .trades_client import TradesClient
 
 
 def _base_token_address(pool: dict) -> str | None:
@@ -83,6 +85,14 @@ def main(argv: list[str] | None = None) -> int:
                     help="skip Jupiter tokens audit fallbacks "
                          "(authority / dev holding / dev mints / "
                          "launchpad provenance)")
+    ap.add_argument("--no-trades", action="store_true",
+                    help="skip sampled pool-trades wash-churn check "
+                         "(GeckoTerminal last-300 trades, 1 call)")
+    ap.add_argument("--no-lockers", action="store_true",
+                    help="skip on-chain lock-permission reads "
+                         "(Jupiter/Streamflow lock accounts via RPC)")
+    ap.add_argument("--locker-delay", type=float, default=1.0,
+                    help="min seconds between locker RPC calls")
     ap.add_argument("--memo-dir", default=None,
                     help="write one markdown memo per evaluated token here")
     ap.add_argument("--brief", action="store_true",
@@ -108,6 +118,9 @@ def main(argv: list[str] | None = None) -> int:
         rpc_min_interval=args.creator_delay)
     dexscreener_client = None if args.no_dexscreener else DexScreenerClient()
     jupiter_client = None if args.no_jupiter else JupiterClient()
+    trades_client = None if args.no_trades else TradesClient()
+    locker_client = None if args.no_lockers else LockerClient(
+        min_interval=args.locker_delay)
     fetch = client.new_pools if args.source == "new" else client.trending_pools
     try:
         pools = fetch(network=args.network)
@@ -152,11 +165,17 @@ def main(argv: list[str] | None = None) -> int:
                    if dexscreener_client is not None else None)
         jup_data = (jupiter_client.get(addr)
                     if jupiter_client is not None else None)
+        trades_data = (trades_client.get(attrs.get("address"))
+                       if trades_client is not None else None)
+        locker_data = (locker_client.get(rc_data.lockers)
+                       if locker_client is not None and rc_data is not None
+                       and rc_data.lockers else None)
         verdict = evaluate(
             attrs, info, rugcheck=rc_data, mint=mint_data,
             curve_stage=(curve_data.stage if curve_data is not None else None),
             dex_id=dex_id, creator=creator_data, launch=launch_data,
-            dexscreener=ds_data, jupiter=jup_data)
+            dexscreener=ds_data, jupiter=jup_data, trades=trades_data,
+            locker=locker_data)
         entry = verdict.to_dict()
         backend = "coingecko" if client.use_coingecko else "geckoterminal"
         entry.update({
@@ -196,7 +215,9 @@ def main(argv: list[str] | None = None) -> int:
                                  in (rc_data.market_pubkeys or [])
                                  else "dexscreener-pair"
                                  if ds_data is not None else "unavailable"),
-                "lock_permissions": ("rugcheck-lockers"
+                "lock_permissions": ("solana-rpc-lockers"
+                                     if locker_data is not None
+                                     else "rugcheck-lockers"
                                      if rc_data is not None else "unavailable"),
                 "provenance": ("solana-rpc-pumpfun"
                                if curve_data is not None else "unavailable"),
@@ -209,6 +230,8 @@ def main(argv: list[str] | None = None) -> int:
                                   else "unavailable"),
                 "dev_sold": (launch_data.source
                              if launch_data is not None else "unavailable"),
+                "wash_churn": (trades_data.source
+                               if trades_data is not None else "unavailable"),
             },
         })
         if curve_data is not None:
@@ -239,13 +262,21 @@ def main(argv: list[str] | None = None) -> int:
             entry["jupiter"] = jup_data.to_dict()
         elif jupiter_client is not None and jupiter_client.last_error:
             entry["jupiter_error"] = jupiter_client.last_error
+        if trades_data is not None:
+            entry["trades"] = trades_data.to_dict()
+        elif trades_client is not None and trades_client.last_error:
+            entry["trades_error"] = trades_client.last_error
+        if locker_data is not None:
+            entry["lockers"] = locker_data.to_dict()
+        elif locker_client is not None and locker_client.last_error:
+            entry["lockers_error"] = locker_client.last_error
         if info_error:
             entry["info_error"] = info_error
         results.append(entry)
         evaluated += 1
 
     summary = {
-        "attribution": "Data provided by CoinGecko / GeckoTerminal; LP-lock and holder data by RugCheck; bonding-curve stage and mint extensions by Solana RPC; creator history by pumpdata.fun / Solana RPC",
+        "attribution": "Data provided by CoinGecko / GeckoTerminal; LP-lock and holder data by RugCheck; bonding-curve stage, mint extensions and lock permissions by Solana RPC; creator history by pumpdata.fun / Solana RPC",
         "source": args.source,
         "network": args.network,
         "backend": "coingecko" if client.use_coingecko else "geckoterminal-public",

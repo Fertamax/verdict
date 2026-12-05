@@ -53,6 +53,11 @@ CLEAN_LAUNCH = {"is_pumpfun_launch": True, "settling": False,
                 "launching_hold_now_pct": 2.0,
                 "dev_initial_share_pct": 2.0, "dev_current_pct": 2.0,
                 "source": "test"}
+# Clean sampled-churn fixture (2026-12-05): low rapid round trips.
+CLEAN_TRADES = {"sample_n": 300, "unique_wallets": 100,
+                "total_volume_usd": 5000.0, "window_span_min": 36.0,
+                "both_sides_share_pct": 40.0, "matched_share_pct": 20.0,
+                "rapid_share_pct": 5.0, "rapid_window_min": 5.0}
 CLEAN_RC = {
     "lp_locked_pct": 100.0, "burned_pct": 100.0, "locked_usd": 50000.0,
     "soon_unlock_usd": 0.0, "expired_lock_usd": 0.0,
@@ -118,7 +123,8 @@ class TestRules(unittest.TestCase):
         ok = evaluate(pool(), info(lp_locked_percentage="100"), now=NOW,
                       rugcheck=dict(CLEAN_RC), mint=dict(CLEAN_MINT),
                       creator=dict(CLEAN_CREATOR),
-                      launch=dict(CLEAN_LAUNCH))
+                      launch=dict(CLEAN_LAUNCH),
+                      trades=dict(CLEAN_TRADES))
         self.assertEqual(statuses(ok)["lp_locked"], PASS)
         self.assertEqual(ok.overall, PASS)
         bad = evaluate(pool(), info(lp_locked_percentage="20"), now=NOW)
@@ -137,7 +143,8 @@ class TestRules(unittest.TestCase):
                       rugcheck={**CLEAN_RC, "lp_locked_pct": 95.0,
                                 "burned_pct": 95.0},
                       mint=dict(CLEAN_MINT), creator=dict(CLEAN_CREATOR),
-                      launch=dict(CLEAN_LAUNCH))
+                      launch=dict(CLEAN_LAUNCH),
+                      trades=dict(CLEAN_TRADES))
         self.assertEqual(statuses(ok)["lp_locked"], PASS)
         self.assertEqual(ok.overall, PASS)
         mid = evaluate(pool(), info(), now=NOW, rugcheck={"lp_locked_pct": 34.11})
