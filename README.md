@@ -486,6 +486,13 @@ changes, and every figure keeps its source label either way.
 A green result filters common traps only. It is not a safety
 guarantee and not financial advice.
 
+## Testing
+
+314 automated tests pass (`python3 -m unittest discover -s tests`).
+A formal whitebox and blackbox test report from 2026-12-05, with
+per-case expected versus actual results against the live site,
+is in [test-report-2026-12-05.md](test-report-2026-12-05.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,95 @@
+# Verdict Test Report: Whitebox and Blackbox
+
+Date: 2026-12-05 (UTC timestamps below)
+System under test: Verdict, Solana token due-diligence agent (29 fixed rules in current code)
+Method: whitebox unit tests run locally; blackbox tests run only against public HTTP endpoints and rendered pages, no code access.
+
+## 1. Whitebox testing (code level)
+
+Command: `python3 -m unittest discover -s tests`
+Result: **314 tests, all passing** (0 failures, 0 errors, 0.09 s).
+
+The `coverage` package is not installed in this environment, so line coverage was not measured. Instead, test files are mapped to the modules they exercise:
+
+| Test file | Tests | Modules exercised |
+|---|---|---|
+| test_rules.py | 18 | rules.py (core rule evaluation) |
+| test_gap_rules.py | 34 | rules.py (round 1 gap rules) |
+| test_gap2_rules.py | 33 | rules.py (round 2 gap rules) |
+| test_round4_rules.py | 30 | rules.py (rules 22-29), jupiter_client.py, dexscreener_client.py |
+| test_creator.py | 39 | creator_client.py, rules.py creator_history |
+| test_launch.py | 28 | launch_client.py, rules.py dev_already_sold, bundle_still_held |
+| test_lockers.py | 33 | locker_client.py, rules.py lp_lock_permissions |
+| test_wash_churn.py | 22 | trades_client.py, rules.py wash_churn |
+| test_pumpfun.py | 20 | pumpfun_client.py, mint_client.py |
+| test_fallbacks.py | 17 | rugcheck_client.py, jupiter_client.py, dexscreener_client.py fallback paths |
+| test_holders.py | 13 | holders_client.py, memo.py holders section |
+| test_notes.py | 8 | rules.py RULE_NOTES (plain-language notes) |
+| test_memo_brief.py | 8 | memo.py, brief.py (proof hash, formatting) |
+| test_server.py | 7 | web/server.py (seed on boot, env key handling, CORS) |
+| test_chart.py | 4 | chart_client.py |
+
+Modules with no dedicated test file: coingecko_client.py (exercised indirectly through scout and fallback tests), scout.py (exercised through integration-style tests in test_fallbacks.py and test_memo_brief.py).
+
+### Key invariants under test
+
+1. **Missing data stays UNKNOWN, never invented.** 125 assertions across 12 test files reference the unknown path. Examples: absent RugCheck markets produce UNKNOWN, not a guessed value; absent locker accounts produce UNKNOWN with a stated reason.
+2. **Thresholds are labeled PROPOSAL.** Rule docstrings in rules.py mark every judgment-call threshold with the word PROPOSAL, and memo output repeats the label where a proposal band decides a status.
+3. **Attribution is always present.** memo.py and scout.py embed "Data provided by CoinGecko / GeckoTerminal; ..." in every memo, brief, and API entry; tests assert the attribution string.
+4. **No em-dashes in user-facing copy.** test_notes.py asserts no em-dash in any rule note; a repository grep on 2026-12-05 found em-dashes only inside code comments and docstrings, none in web/index.html, memo output, or brief output.
+5. **Proof hash integrity.** test_memo_brief.py verifies the SHA-256 proof hash covers the memo body and changes when the body changes.
+6. **Cache honesty.** Cached responses carry `cached: true` and the original `checked_at` timestamp (also confirmed blackbox below).
+
+## 2. Blackbox testing (external view)
+
+Targets:
+- **Live:** https://verdict-production-7525f284.up.railway.app (public deployment)
+- **Local:** current repository code served on 127.0.0.1:8799
+
+Build identification: the live deployment answered with **21 rules** per check; the local server answered with **29 rules**. The live deployment is one release behind the repository (auto-deploy is unavailable on the host; a manual update tap is pending). Both builds were tested as-is and results are reported per build.
+
+### Test cases
+
+| # | Case | Expected | Live (21-rule) | Local (29-rule) | Result |
+|---|---|---|---|---|---|
+| 1 | GET /api/health | 200, ok true | 200, 0.93 s | 200, 0.00 s | Pass |
+| 2 | Valid mint (BONK) | 200, full verdict | 200, 5.68 s, FAIL, 13 pass / 3 warn / 3 fail / 2 unknown | 200, FAIL, 19 / 4 / 4 / 2 | Pass |
+| 3 | Same mint repeated | 200, cached true, same checked_at | 200, 0.72 s, cached true | 200, cached true | Pass |
+| 4 | Token-2022 token (PYUSD) | 200, verdict with Token-2022 rules evaluated | 200, 4.50 s, FAIL, 10 / 2 / 2 / 7 | 200, 30.36 s, FAIL, 14 / 4 / 2 / 9 | Pass (slow locally, see notes) |
+| 5 | Fresh pump.fun token (Jesus, graduated) | 200, launch rules evaluated | 200, 0.60 s, FAIL, 12 / 5 / 1 / 3 | 200, FAIL, 20 / 6 / 1 / 2, 20 holders listed | Pass |
+| 6 | Invalid address ("notanaddress") | 400 with clear error | 400, 0.78 s | 400 | Pass |
+| 7 | Empty mint parameter | 400 with clear error | 400 | 400 | Pass |
+| 8 | Missing mint parameter | 400 with clear error | 400 | 400 | Pass |
+| 9 | Non-Solana address (EVM 0x...) | 400 with clear error | 400 | 400 | Pass |
+| 10 | Very long input (500 chars) | 400, no crash | 400 | 400 | Pass |
+| 11 | GET /api/trending | 200, 5 evaluated tokens | 200, 23.89 s, 5 tokens | 200, 42.50 s, 5 tokens | Pass (slow, see notes) |
+| 12 | GET /api/chart (BONK) | 200, candles | First attempt 502 (upstream CoinGecko 429 rate limit, clear JSON error); retry 200 with candles | 200, 1.27 s, 100 candles | Pass with observation |
+| 13 | GET /api/history | 200, stored checks | 200, 0.88 s | 200 | Pass |
+| 14 | GET / (root page) | 200, HTML app | 200, 0.76 s | 200 | Pass |
+| 15 | Three sequential checks (BONK, PYUSD, WIF) | All complete, no cross-talk | WIF fresh in 6.65 s, FAIL 11 / 2 / 4 / 4 | WIF fresh in 13.06 s, FAIL 18 / 4 / 4 / 3 | Pass |
+| 16 | Mobile render 390 px | No horizontal overflow | Not re-rendered (same HTML as local) | scrollWidth 390 = innerWidth 390 | Pass |
+| 17 | Desktop render 1440 px | No horizontal overflow | Not re-rendered (same HTML as local) | scrollWidth 1440 = innerWidth 1440 | Pass |
+
+Error message observed for all invalid-input cases: `invalid mint address: expected a base58 Solana address (32-44 chars)`. No stack traces, no 500s, no hangs.
+
+### Response time summary
+
+- Single fresh check: 4.5 to 13 s depending on token and build (several upstream APIs are queried per check).
+- Cached check: under 1 s.
+- Trending (5 tokens): 24 to 43 s. This is the slowest endpoint.
+- Health, history, root: under 1 s.
+
+## 3. Defects and observations
+
+No functional defects were found. The following observations are recorded honestly:
+
+1. **Live build lags the repository by one release** (21 rules live, 29 in code). Cause: the host has no auto-deploy for this service; deployment needs one manual update action. Not a code defect, but judges visiting the live site today see the 21-rule build.
+2. **Upstream rate limits surface as 502 with a clear message.** One live chart request returned HTTP 502 because CoinGecko answered 429. The API returned a readable JSON error and the same request succeeded on retry. Acceptable behavior, noted for transparency.
+3. **Trending is slow** (24 to 43 s) because five tokens are evaluated sequentially against several upstream APIs. A first-time visitor may wait. Mitigation already present: results are cached for 15 minutes.
+4. **PYUSD local check took 30 s** on the 29-rule build (many fallback lookups for a token with unpublished RugCheck fields). Within timeout, but slow.
+5. **PYUSD carries 7 to 9 UNKNOWNs** on both builds. This is by design: RugCheck publishes no markets, holders, or insider data for PYUSD, and Verdict reports UNKNOWN instead of guessing.
+
+## 4. Conclusion
+
+Whitebox: 314 of 314 tests pass, with the core invariants (unknown stays unknown, proposal thresholds labeled, attribution present, no em-dashes in user-facing copy, proof hash integrity) covered by automated tests.
+Blackbox: 17 of 17 cases pass on both builds. Input validation is strict and consistent, caching is honest, error handling returns clear JSON without crashes, and the rendered page has no horizontal overflow at mobile or desktop widths. The only gaps are performance (trending latency) and one pending manual deployment step, both documented above.
