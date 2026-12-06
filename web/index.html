@@ -292,7 +292,7 @@
   .pill.warn { background: rgba(232,197,71,.14); color: var(--amber); }
   .pill.fail { background: rgba(255,92,92,.14); color: var(--red); }
   .hrow { cursor: pointer; }
-  .hrow:hover td { color: var(--mint); }
+  @media (hover: hover) { .hrow:hover td { background: var(--panel-2); } }
 
   ul.plain { margin: 10px 0 0 18px; color: #d7dcd9; }
   ul.plain li { margin: 6px 0; }
@@ -1133,7 +1133,7 @@ async function loadHistory() {
     const rows = data.checks || [];
     body.innerHTML = rows.map((r) =>
       "<tr class='hrow' data-mint='" + esc(r.mint) + "'>" +
-      "<td><strong>" + esc(r.symbol || "?") + "</strong><br><span class='mono muted'>" + esc(r.mint) + "</span></td>" +
+      "<td><strong>" + esc(r.symbol || "?") + "</strong><br><span class='mono muted' title='" + esc(r.mint) + "'>" + esc(r.mint && r.mint.length > 12 ? r.mint.slice(0, 4) + "..." + r.mint.slice(-4) : (r.mint || "")) + "</span></td>" +
       "<td class='st " + esc(r.verdict) + "'>" + esc(r.verdict) + "</td>" +
       "<td>" + esc(r.score_summary || "") + "</td>" +
       "<td class='mono muted'>" + esc(r.proof_hash ? r.proof_hash.slice(0, 12) + "..." : "unknown") + "</td>" +
