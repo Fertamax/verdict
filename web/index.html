@@ -292,6 +292,20 @@
   .pill.warn { background: rgba(232,197,71,.14); color: var(--amber); }
   .pill.fail { background: rgba(255,92,92,.14); color: var(--red); }
   .hrow { cursor: pointer; }
+  .watch-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  button.watch-btn { background: transparent; color: var(--mint); border: 1px solid rgba(20,241,149,.4); border-radius: 8px; padding: 8px 16px; font-size: 13.5px; cursor: pointer; }
+  button.watch-btn:disabled { color: var(--muted); border-color: var(--line); cursor: default; }
+  .watch-status { font-size: 13px; color: var(--muted); }
+  .watch-head { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 28px; }
+  .watch-list { display: grid; gap: 10px; margin-top: 16px; }
+  .watch-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .watch-item .wlabel { font-weight: 700; overflow-wrap: anywhere; }
+  .watch-item .wmint { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .watch-item .wmeta { font-size: 12.5px; color: var(--muted); flex: 1 1 180px; }
+  .watch-item .pill { margin-left: 0; }
+  button.watch-remove { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font-size: 12.5px; cursor: pointer; }
+  .alert-list { display: grid; gap: 8px; margin-top: 12px; }
+  .alert-item { font-size: 13.5px; color: #d7dcd9; border-left: 2px solid rgba(20,241,149,.45); padding: 4px 0 4px 12px; overflow-wrap: anywhere; }
   @media (hover: hover) { .hrow:hover td { background: var(--panel-2); } }
 
   ul.plain { margin: 10px 0 0 18px; color: #d7dcd9; }
@@ -464,6 +478,21 @@
             <tbody id="historyBody"></tbody>
           </table>
           <p class="small muted" id="historyEmpty" style="margin-top:14px;"></p>
+
+          <div class="watch-head">
+            <div class="kicker">Watchlist</div>
+            <h2>Watched tokens.</h2>
+            <p class="lead">Add a token with the Watch button on its check result. The server re-checks watched tokens every 15 minutes and records an alert here when a verdict changes.</p>
+            <p class="small muted">Alerts are information only, not financial advice. On the hosted trial the watchlist is per-session storage and resets on redeploy, like the history above. Telegram notification is optional and off unless the server operator sets it up.</p>
+            <div style="margin-top:16px;">
+              <button class="ghost" id="watchBtn" type="button">Refresh watchlist</button>
+            </div>
+            <div class="watch-list" id="watchList"></div>
+            <p class="small muted" id="watchEmpty" style="margin-top:14px;"></p>
+            <h3 style="margin-top:28px;">Recent verdict changes</h3>
+            <div class="alert-list" id="alertList"></div>
+            <p class="small muted" id="alertEmpty" style="margin-top:10px;"></p>
+          </div>
         </section>
       </div>
 
@@ -541,6 +570,7 @@
               <li>RugCheck insider accounting can exceed 100 percent of supply. Read that as heavy clustering, not a literal share.</li>
               <li>On the pump.fun bonding curve there is no AMM pool yet, so an LP figure near 100 percent reflects the curve itself, not locked LP.</li>
               <li>Each memo carries a SHA-256 proof hash of its own text. The hash is ready to anchor on Solana through the memo program, but Verdict does not send that transaction. Nothing here is claimed to be on-chain until someone anchors it.</li>
+              <li>Watchlist alerts poll every 15 minutes, so a change can be up to one interval old when it appears. On the hosted trial the watchlist and alerts are per-session storage and reset on redeploy. Alerts are information only.</li>
               <li>Verdict does not trade, does not move funds, and does not predict price.</li>
             </ul>
           </div>
@@ -959,6 +989,8 @@ function renderVerdict(data) {
       "</div>" +
       "<p class='plain-summary'>" + esc(plainSummary(verdict, c, data.critical_fails || [])) + "</p>" +
       "<div class='counts'>" + (c.pass ?? 0) + " pass, " + (c.warn ?? 0) + " warn, " + (c.fail ?? 0) + " fail, " + (c.unknown ?? 0) + " unknown of " + (c.total ?? 0) + " rules, checked " + esc(data.checked_at || "") + "</div>" +
+      "<div class='watch-row'><button class='watch-btn' type='button' data-watch-mint='" + esc(data.mint) + "' data-watch-label='" + esc(sym) + "'>Watch this token</button>" +
+      "<span class='watch-status'>Re-checked every 15 minutes. An alert is recorded if the verdict changes.</span></div>" +
       "<div class='figures'>" + figures.map((f) =>
         "<div class='figure'><div class='k'>" + esc(f[0]) + "</div><div class='v'>" + esc(f[1]) + "</div><div class='s'>" + esc(f[2]) + "</div></div>"
       ).join("") + "</div>" +
@@ -1153,6 +1185,90 @@ async function loadHistory() {
 }
 $("historyBtn").addEventListener("click", loadHistory);
 
+/* ---------- Watchlist + alerts (History panel) ---------- */
+const shortMint = (m) => (m && m.length > 12 ? m.slice(0, 4) + "..." + m.slice(-4) : (m || ""));
+async function loadWatchlist() {
+  const list = $("watchList"), empty = $("watchEmpty");
+  const alertsEl = $("alertList"), alertEmpty = $("alertEmpty");
+  if (!list) return;
+  try {
+    const [wRes, aRes] = await Promise.all([
+      fetch("/api/watch"), fetch("/api/alerts?limit=25")]);
+    const wData = await wRes.json();
+    const aData = await aRes.json();
+    if (!wRes.ok) throw new Error(wData.error || ("HTTP " + wRes.status));
+    const rows = wData.watchlist || [];
+    list.innerHTML = rows.map((r) =>
+      "<div class='watch-item'>" +
+      "<span class='wlabel'>" + esc(r.label || shortMint(r.mint)) + "</span>" +
+      (r.last_verdict
+        ? "<span class='pill " + esc(r.last_verdict) + "'>" + esc(r.last_verdict) + "</span>"
+        : "<span class='pill'>not checked yet</span>") +
+      "<span class='wmint' title='" + esc(r.mint) + "'>" + esc(shortMint(r.mint)) + "</span>" +
+      "<span class='wmeta'>" + (r.last_checked_at
+        ? "last checked " + esc(r.last_checked_at)
+        : "first check within 15 minutes") + "</span>" +
+      "<button class='watch-remove' type='button' data-remove-mint='" + esc(r.mint) + "'>Remove</button>" +
+      "</div>"
+    ).join("");
+    empty.textContent = rows.length ? "" :
+      "No watched tokens yet. Run a check and tap Watch this token.";
+    const alerts = (aData && aData.alerts) || [];
+    alertsEl.innerHTML = alerts.map((a) =>
+      "<div class='alert-item'><strong>" + esc(a.label || shortMint(a.mint)) + "</strong> " +
+      esc(String(a.from_verdict || "unknown").toUpperCase()) + " to " +
+      esc(String(a.to_verdict || "unknown").toUpperCase()) +
+      " <span class='muted'>" + esc(a.created_at || "") + "</span></div>"
+    ).join("");
+    alertEmpty.textContent = alerts.length ? "" :
+      "No verdict changes recorded yet.";
+  } catch (err) {
+    empty.textContent = "Watchlist failed: " + err.message;
+  }
+}
+$("watchBtn").addEventListener("click", loadWatchlist);
+document.addEventListener("click", async (e) => {
+  const watchBtn = e.target.closest("[data-watch-mint]");
+  if (watchBtn) {
+    watchBtn.disabled = true;
+    try {
+      const res = await fetch("/api/watch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mint: watchBtn.dataset.watchMint,
+                               label: watchBtn.dataset.watchLabel })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+      watchBtn.textContent = "Watching";
+      const status = watchBtn.parentElement.querySelector(".watch-status");
+      if (status) status.textContent =
+        "On the watchlist. See History for watched tokens and alerts.";
+      loadWatchlist();
+    } catch (err) {
+      watchBtn.disabled = false;
+      const status = watchBtn.parentElement.querySelector(".watch-status");
+      if (status) status.textContent = "Watch failed: " + err.message;
+    }
+    return;
+  }
+  const removeBtn = e.target.closest("[data-remove-mint]");
+  if (removeBtn) {
+    removeBtn.disabled = true;
+    try {
+      const res = await fetch(
+        "/api/watch?mint=" + encodeURIComponent(removeBtn.dataset.removeMint),
+        { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+      loadWatchlist();
+    } catch (err) {
+      removeBtn.disabled = false;
+      $("watchEmpty").textContent = "Remove failed: " + err.message;
+    }
+  }
+});
+
 /* ---------- Rules panel (static, mirrors README table) ---------- */
 const RULES = [
   ["mint_authority", "revoked", "none", "active", "GeckoTerminal"],
@@ -1199,7 +1315,7 @@ function setActiveNav(id) {
 }
 function onPanelShown(id) {
   if (id === "trending" && !trendingLoaded) loadTrending();
-  if (id === "history") loadHistory();
+  if (id === "history") { loadHistory(); loadWatchlist(); }
 }
 function animatePanel(slideEl) {
   if (!slideEl) return;
@@ -1308,6 +1424,7 @@ if (window.Motion && Motion.animate) {
 }
 
 loadHistory();
+loadWatchlist();
 </script>
 </body>
 </html>

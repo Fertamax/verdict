@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 31-rule engine, with 467
+brief, and a web app all run on the same 31-rule engine, with 484
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 16 Dec 2026 06:59 WIB).
 Not submitted yet.
@@ -453,6 +453,20 @@ python3 web/server.py        # or: ./web/run.sh
   source (`check` or `trending`), and UTC timestamp. A repeat check
   of the same mint within 15 minutes returns the stored result,
   labeled cached.
+- Watchlist alerts: the Watch button on a check result adds the
+  token to a `watchlist` table (mint, label, added time, last
+  verdict, last checked time, 25 tokens max). A background monitor
+  thread re-checks watched tokens every 15 minutes, serialized
+  through the same check pipeline and its 15-minute cache, and
+  records an alert in an `alerts` table when a verdict changes
+  (the first observed verdict only sets the baseline). Watched
+  tokens and recent changes are listed in the History panel.
+  Optional Telegram notification sends one message per change,
+  only when both `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are
+  set in the environment (host dashboard or `.env`, never
+  committed); it is off by default and the watchlist works
+  without it. `WATCH_POLL_SECONDS` overrides the interval, and
+  `0` disables polling. Alerts are information only.
 - `web/index.html` is a single file: sticky navbar with slide-style
   panel navigation (Swiper panels, GSAP transitions, Motion spring
   micro-interactions, hash links, stacked-scroll fallback when the
@@ -462,7 +476,8 @@ python3 web/server.py        # or: ./web/run.sh
   Panels: Check (paste a mint, get the verdict card, key figures,
   rule table, and full memo), Trending (live scout cards), Rules
   (the 31 published rules), History (SQLite-backed recent checks),
-  About (methodology, attribution, honest limits).
+  About (methodology, attribution, honest limits). The History
+  panel also carries the watchlist and recent verdict changes.
 - Live app: https://verdict-watch.pages.dev (the app itself; a
   Cloudflare Pages worker proxies every request to the Railway
   origin, so the address bar stays on the short domain). The
@@ -679,12 +694,18 @@ Still uncovered, in roadmap order:
 - Per-creator confirmed-rug flags: no live source exposes them yet,
   so the creator_history rug branch stays dormant until one does.
 
+Watchlist limits: polling runs every 15 minutes, so a verdict
+change can be up to one interval old when the alert appears; the
+monitor only runs while the server process is awake; and alerts
+report verdict changes only, not price moves or rule-level
+changes inside the same verdict.
+
 Hosting limits (live app on Railway): the trial keeps the
 service always on; on the free plan after the trial it may sleep
 after 5 to 10 idle minutes and the first request after sleep is
-slower; check history is per session because the filesystem is
-ephemeral, with the boot seed above keeping the History panel
-populated; and the hosted service runs keyless on the
+slower; check history, the watchlist, and alerts are per session
+because the filesystem is ephemeral, with the boot seed above
+keeping the History panel populated; and the hosted service runs keyless on the
 GeckoTerminal public API unless `COINGECKO_API_KEY` and
 `COINGECKO_PLAN` are set in the Railway dashboard, in which case
 the same checks run on CoinGecko data. Keyless and keyed modes
@@ -697,7 +718,7 @@ financial advice.
 
 ## Testing
 
-467 automated tests pass (`python3 -m unittest discover -s tests`),
+484 automated tests pass (`python3 -m unittest discover -s tests`),
 including `tests/test_a2_calibration.py` for the A2 aggregation,
 gates, demotions, and holder cohort split,
 `tests/test_unknown_explanations.py` for the detailed unknown
@@ -706,9 +727,10 @@ dev-exit demotion, its WARN ceiling, and the top-10 cohort
 presentation, `tests/test_token_type.py` for the token-type
 classification (including the pinned rule that it never changes
 a verdict), `tests/test_exchange_wallets.py` for the curated
-exchange-wallet labels, and `tests/test_wallet_cluster.py` for
+exchange-wallet labels, `tests/test_wallet_cluster.py` for
 the bounded wallet-age and first-funder sampling behind rules
-30-31.
+30-31, and `tests/test_watchlist.py` for watchlist CRUD,
+verdict-change detection, and Telegram gating.
 A formal whitebox and blackbox test report from 2026-12-05, with
 per-case expected versus actual results against the live site,
 is in [test-report-2026-12-05.md](test-report-2026-12-05.md)

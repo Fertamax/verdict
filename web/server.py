@@ -1,6 +1,6 @@
 """Verdict web app backend (Python stdlib only).
 
-Serves the single-page UI and wraps the existing 21-rule engine
+Serves the single-page UI and wraps the existing 31-rule engine
 (tailscout.scout pipeline) behind JSON endpoints:
 
     GET /                      -> index.html
@@ -13,10 +13,18 @@ Serves the single-page UI and wraps the existing 21-rule engine
                                   top pool (GeckoTerminal public API)
     GET /api/trending          -> scout trending pools, limit 5
     GET /api/history           -> recent checks from SQLite
+    GET /api/watch             -> watchlist with last verdicts
+    POST /api/watch            -> add {mint, label} to the watchlist
+    DELETE /api/watch?mint=    -> remove one watched mint
+    GET /api/alerts            -> recent verdict-change alerts
 
 Every check is stored in web/verdict.db (SQLite). A repeat check of
 the same mint within 15 minutes returns the stored result, labeled
-cached. Read-only GETs only. No trading, no wallet, no funds.
+cached. A background monitor re-checks watched mints every 15
+minutes (serialized through the same pipeline) and records an alert
+when a verdict changes. Optional Telegram notification fires only
+when TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are set in the
+environment. No trading, no wallet, no funds.
 Figures are never fabricated: missing data stays "unknown".
 
 Run:
@@ -33,6 +41,8 @@ import sqlite3
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -66,6 +76,8 @@ TRENDING_CACHE_SECONDS = 5 * 60
 CHART_CACHE_SECONDS = 5 * 60
 CHART_LIMIT = 100
 TRENDING_LIMIT = 5
+WATCH_POLL_SECONDS = 15 * 60
+WATCHLIST_MAX = 25
 MINT_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 
 # Shared clients (throttled internally). Evaluations are serialized
@@ -109,6 +121,33 @@ def db_init() -> None:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_checks_mint_time "
             "ON checks (mint, checked_at DESC)"
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS watchlist (
+                mint TEXT PRIMARY KEY,
+                label TEXT,
+                added_at TEXT NOT NULL,
+                last_verdict TEXT,
+                last_checked_at TEXT
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS alerts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                mint TEXT NOT NULL,
+                label TEXT,
+                from_verdict TEXT,
+                to_verdict TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_alerts_time "
+            "ON alerts (created_at DESC, id DESC)"
         )
     db_seed_if_empty()
 
@@ -260,6 +299,162 @@ def db_history(limit: int = 25) -> list[dict]:
                            else None)
         out.append(d)
     return out
+
+
+# ---------------------------------------------------------- watchlist
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def db_watch_list() -> list[dict]:
+    with _db_lock, sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT mint, label, added_at, last_verdict, "
+            "last_checked_at FROM watchlist ORDER BY added_at, mint"
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def db_watch_add(mint: str, label: str | None = None) -> tuple[dict, bool]:
+    """Add a mint to the watchlist. Returns (row, created).
+
+    Re-adding an existing mint updates its label and keeps the last
+    verdict. The baseline verdict is seeded from the most recent
+    stored live check when one exists (boot-seed rows excluded, so
+    a stale seed verdict never creates a false change alert), so
+    the first monitor poll compares
+    against a real earlier verdict instead of alerting on arrival.
+    Raises ValueError when the watchlist is full.
+    """
+    label = (label or "").strip()[:80] or None
+    with _db_lock, sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        existing = conn.execute(
+            "SELECT * FROM watchlist WHERE mint = ?", (mint,)).fetchone()
+        if existing is not None:
+            if label and label != existing["label"]:
+                conn.execute(
+                    "UPDATE watchlist SET label = ? WHERE mint = ?",
+                    (label, mint))
+                existing = conn.execute(
+                    "SELECT * FROM watchlist WHERE mint = ?",
+                    (mint,)).fetchone()
+            return dict(existing), False
+        count = conn.execute(
+            "SELECT COUNT(*) FROM watchlist").fetchone()[0]
+        if count >= WATCHLIST_MAX:
+            raise ValueError(
+                f"watchlist is full ({WATCHLIST_MAX} tokens max)")
+        latest = conn.execute(
+            "SELECT symbol, verdict, checked_at FROM checks "
+            "WHERE mint = ? AND source != 'seed' "
+            "ORDER BY checked_at DESC, id DESC LIMIT 1",
+            (mint,)).fetchone()
+        conn.execute(
+            "INSERT INTO watchlist (mint, label, added_at, "
+            "last_verdict, last_checked_at) VALUES (?, ?, ?, ?, ?)",
+            (mint, label or (latest["symbol"] if latest else None),
+             _utc_now(),
+             latest["verdict"] if latest else None,
+             latest["checked_at"] if latest else None))
+        row = conn.execute(
+            "SELECT * FROM watchlist WHERE mint = ?", (mint,)).fetchone()
+    return dict(row), True
+
+
+def db_watch_remove(mint: str) -> bool:
+    with _db_lock, sqlite3.connect(DB_PATH) as conn:
+        cur = conn.execute(
+            "DELETE FROM watchlist WHERE mint = ?", (mint,))
+        return cur.rowcount > 0
+
+
+def db_alerts(limit: int = 25) -> list[dict]:
+    with _db_lock, sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT id, mint, label, from_verdict, to_verdict, "
+            "created_at FROM alerts "
+            "ORDER BY created_at DESC, id DESC LIMIT ?",
+            (limit,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def record_watch_result(mint: str, verdict: str | None,
+                        checked_at: str | None = None) -> dict | None:
+    """Store a monitor result; return an alert dict on a change.
+
+    The first observed verdict only sets the baseline (no alert).
+    Same verdict as before updates last_checked_at and alerts
+    nothing. A missing verdict is ignored, never recorded as a
+    change. Returns None when the mint is not watched.
+    """
+    if not verdict:
+        return None
+    checked_at = checked_at or _utc_now()
+    with _db_lock, sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT * FROM watchlist WHERE mint = ?", (mint,)).fetchone()
+        if row is None:
+            return None
+        previous = row["last_verdict"]
+        conn.execute(
+            "UPDATE watchlist SET last_verdict = ?, "
+            "last_checked_at = ? WHERE mint = ?",
+            (verdict, checked_at, mint))
+        if not previous or previous == verdict:
+            return None
+        created_at = _utc_now()
+        cur = conn.execute(
+            "INSERT INTO alerts (mint, label, from_verdict, "
+            "to_verdict, created_at) VALUES (?, ?, ?, ?, ?)",
+            (mint, row["label"], previous, verdict, created_at))
+        return {
+            "id": cur.lastrowid,
+            "mint": mint,
+            "label": row["label"],
+            "from_verdict": previous,
+            "to_verdict": verdict,
+            "created_at": created_at,
+        }
+
+
+def telegram_enabled() -> bool:
+    return bool(os.environ.get("TELEGRAM_BOT_TOKEN")
+                and os.environ.get("TELEGRAM_CHAT_ID"))
+
+
+def telegram_notify(alert: dict) -> bool:
+    """Send one verdict-change alert to Telegram, if configured.
+
+    Both TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be set in the
+    environment; otherwise this is a no-op returning False. The
+    token is read from the environment only, never logged, and any
+    failure returns False instead of raising into the monitor.
+    """
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID")
+    if not token or not chat_id:
+        return False
+    label = alert.get("label") or alert.get("mint") or "token"
+    text = (
+        f"Verdict alert: {label} changed from "
+        f"{str(alert.get('from_verdict') or 'unknown').upper()} to "
+        f"{str(alert.get('to_verdict') or 'unknown').upper()}. "
+        f"Mint: {alert.get('mint')}. Information only, "
+        "not financial advice.")
+    body = json.dumps({"chat_id": chat_id, "text": text}).encode()
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendMessage",
+        data=body, headers={"Content-Type": "application/json"},
+        method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return 200 <= resp.status < 300
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
 
 
 # ------------------------------------------------------------ engine
@@ -589,6 +784,64 @@ def chart(mint: str) -> dict:
     return payload
 
 
+# ------------------------------------------------------------ monitor
+def monitor_once(check_fn=None) -> list[dict]:
+    """One polling pass over the watchlist, serialized.
+
+    Reuses check_mint (15-minute cache included), so a token the
+    user just checked costs no extra upstream calls. A failure on
+    one mint never stops the pass. Returns the alerts created.
+    """
+    check = check_fn or check_mint
+    created = []
+    for row in db_watch_list():
+        try:
+            result = check(row["mint"])
+        except Exception:
+            continue
+        alert = record_watch_result(
+            row["mint"], result.get("verdict"),
+            result.get("checked_at"))
+        if alert is not None:
+            created.append(alert)
+            telegram_notify(alert)
+    return created
+
+
+_monitor_stop = threading.Event()
+
+
+def _monitor_loop(poll_seconds: float) -> None:
+    # First pass after one interval: boot stays fast and the
+    # baseline verdicts seeded at add time cover the gap.
+    while not _monitor_stop.wait(poll_seconds):
+        try:
+            monitor_once()
+        except Exception:
+            continue
+
+
+def start_monitor(poll_seconds: float | None = None) -> threading.Thread | None:
+    """Start the watchlist monitor thread. Returns None if disabled.
+
+    Interval from WATCH_POLL_SECONDS (default 15 minutes); set it
+    to 0 to disable polling entirely.
+    """
+    if poll_seconds is None:
+        try:
+            poll_seconds = float(os.environ.get(
+                "WATCH_POLL_SECONDS", WATCH_POLL_SECONDS))
+        except ValueError:
+            poll_seconds = WATCH_POLL_SECONDS
+    if poll_seconds <= 0:
+        return None
+    thread = threading.Thread(
+        target=_monitor_loop, args=(poll_seconds,),
+        name="verdict-watch-monitor", daemon=True)
+    thread.start()
+    return thread
+
+
 # -------------------------------------------------------------- HTTP
 class Handler(BaseHTTPRequestHandler):
     server_version = "VerdictWeb/1.0"
@@ -601,7 +854,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        # Read-only public API: allow cross-origin GETs so a static
+        # Public API: allow cross-origin calls so a static
         # frontend on another origin can call /api/* directly.
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
@@ -610,7 +863,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Content-Length", "0")
         self.end_headers()
@@ -663,6 +916,23 @@ class Handler(BaseHTTPRequestHandler):
                     "checks": db_history(limit),
                     "attribution": ATTRIBUTION,
                 })
+            elif route == "/api/watch":
+                self._json(200, {
+                    "watchlist": db_watch_list(),
+                    "poll_seconds": WATCH_POLL_SECONDS,
+                    "telegram_enabled": telegram_enabled(),
+                    "attribution": ATTRIBUTION,
+                })
+            elif route == "/api/alerts":
+                try:
+                    limit = max(1, min(100, int(
+                        (qs.get("limit") or ["25"])[0])))
+                except ValueError:
+                    limit = 25
+                self._json(200, {
+                    "alerts": db_alerts(limit),
+                    "attribution": ATTRIBUTION,
+                })
             elif route == "/api/health":
                 self._json(200, {"ok": True, "service": "verdict-web"})
             else:
@@ -673,8 +943,73 @@ class Handler(BaseHTTPRequestHandler):
             self._json(500, {"error": f"{type(e).__name__}: {e}"})
 
 
+    def _read_json_body(self) -> dict | None:
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return None
+        if length <= 0 or length > 4096:
+            return None
+        try:
+            data = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return None
+        return data if isinstance(data, dict) else None
+
+    def do_POST(self) -> None:  # noqa: N802
+        route = urlparse(self.path).path
+        try:
+            if route != "/api/watch":
+                self._json(404, {"error": f"unknown route: {route}"})
+                return
+            body = self._read_json_body()
+            if body is None:
+                self._json(400, {"error": "expected a JSON body "
+                                           "{mint, label}"})
+                return
+            mint = str(body.get("mint") or "").strip()
+            if not MINT_RE.match(mint):
+                self._json(400, {
+                    "error": "invalid mint address: expected a "
+                             "base58 Solana address (32-44 chars)"})
+                return
+            label = body.get("label")
+            try:
+                row, created = db_watch_add(
+                    mint, label if isinstance(label, str) else None)
+            except ValueError as e:
+                self._json(409, {"error": str(e)})
+                return
+            self._json(201 if created else 200, {
+                "watching": row, "created": created,
+                "poll_seconds": WATCH_POLL_SECONDS,
+                "attribution": ATTRIBUTION,
+            })
+        except Exception as e:
+            self._json(500, {"error": f"{type(e).__name__}: {e}"})
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        try:
+            if parsed.path != "/api/watch":
+                self._json(404, {
+                    "error": f"unknown route: {parsed.path}"})
+                return
+            mint = (parse_qs(parsed.query).get("mint") or [""])[0].strip()
+            if not MINT_RE.match(mint):
+                self._json(400, {
+                    "error": "invalid mint address: expected a "
+                             "base58 Solana address (32-44 chars)"})
+                return
+            self._json(200, {"removed": db_watch_remove(mint),
+                             "mint": mint})
+        except Exception as e:
+            self._json(500, {"error": f"{type(e).__name__}: {e}"})
+
+
 def main() -> int:
     db_init()
+    start_monitor()
     port = int(os.environ.get("PORT", "8765"))
     host = os.environ.get("HOST", "127.0.0.1")
     server = ThreadingHTTPServer((host, port), Handler)
