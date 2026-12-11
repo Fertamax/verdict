@@ -429,7 +429,7 @@
             <a class="showcase-stat" href="#rules"><b>31</b> fixed rules</a>
             <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/backtest-2026-12-05.md" target="_blank" rel="noopener"><b>10/10</b> known rugs caught</a>
             <a class="showcase-stat" href="#about"><b>0</b> invented figures</a>
-            <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/test-report-2026-12-05.md" target="_blank" rel="noopener"><b>541</b> automated tests</a>
+            <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/test-report-2026-12-05.md" target="_blank" rel="noopener"><b>551</b> automated tests</a>
             <span class="showcase-presets"><span class="small muted">Try a pass, a warn, a fail:</span>
               <button class="chip" type="button" data-mint="9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump">Fartcoin</button>
               <button class="chip" type="button" data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</button>
@@ -1189,7 +1189,38 @@ document.querySelectorAll(".chip[data-mint]").forEach((chip) => {
   });
 });
 
-/* ---------- Compare panel ---------- */
+/* ---------- Compare panel ----------
+   A compare runs in a background job on the server: POST starts
+   it, the browser polls the job every 2 seconds and renders each
+   token row as it finishes. A dropped connection never loses the
+   job; polling just resumes. One bad token becomes an error row,
+   never a failed compare. */
+function renderCompareRows(results) {
+  return (results || []).map((r) => {
+    if (r.error) {
+      return "<tr><td class='mono'>" + esc(r.input) + "</td><td colspan='4'>"
+        + esc(r.error) + "</td></tr>";
+    }
+    const c = r.counts || {};
+    return "<tr><td><strong>" + esc(r.symbol || r.mint) + "</strong><br><span class='mono muted'>"
+      + esc(r.mint) + "</span>" +
+      (r.resolved_from ? "<br><span class='mono muted'>Symbol " + esc(r.resolved_from.symbol) + " via " + esc(r.resolved_from.source) + "</span>" : "") + "</td>" +
+      "<td class='st " + esc(r.verdict) + "'>" + esc(r.verdict) + "</td>" +
+      "<td>" + (c.pass ?? 0) + " pass, " + (c.warn ?? 0) + " warn, " + (c.fail ?? 0) + " fail, " + (c.unknown ?? 0) + " unknown</td>" +
+      "<td>" + esc(r.token_type || "unknown") + "</td>" +
+      "<td>" + esc(r.worst_critical || "none") + (r.cached ? " <span class='badge'>cached</span>" : "") + "</td></tr>";
+  }).join("");
+}
+function renderCompare(data) {
+  const box = $("compareResult");
+  const rec = data.recommendation;
+  box.innerHTML =
+    (rec ? "<div class='compare-rec'><strong>Pick: " + esc(rec.symbol || rec.mint) + ".</strong> "
+      + esc(rec.reason) + "</div>" : "") +
+    "<table class='compare-table'><thead><tr><th>Token</th><th>Verdict</th><th>Rules</th><th>Type</th><th>Worst critical</th></tr></thead><tbody>"
+    + renderCompareRows(data.results) + "</tbody></table>" +
+    "<p class='small muted' style='margin-top:14px;'>" + esc(data.attribution || "") + "</p>";
+}
 async function runCompare() {
   const btn = $("compareBtn"), status = $("compareStatus"), box = $("compareResult");
   const tokens = ["cmp0", "cmp1", "cmp2", "cmp3"]
@@ -1200,43 +1231,55 @@ async function runCompare() {
   }
   btn.disabled = true;
   box.innerHTML = "";
-  status.textContent = "Checking " + tokens.length + " tokens in turn (cached repeats return instantly; a full check can take up to about 90 seconds each).";
+  status.textContent = "Starting compare for " + tokens.length + " tokens...";
+  let jobId;
   try {
-    const res = await fetch("/api/compare", {
+    const start = await fetch("/api/compare", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tokens })
     });
-    let data;
+    let startData;
     try {
-      data = await res.json();
+      startData = await start.json();
     } catch (parseErr) {
-      throw new Error("server returned an unreadable response (HTTP " + res.status + "); retry in a moment");
+      throw new Error("server returned an unreadable response (HTTP " + start.status + "); retry in a moment");
     }
-    if (!res.ok || data.error) throw new Error(data.error || ("HTTP " + res.status));
-    const rows = (data.results || []).map((r) => {
-      if (r.error) {
-        return "<tr><td class='mono'>" + esc(r.input) + "</td><td colspan='4'>"
-          + esc(r.error) + "</td></tr>";
+    if (!start.ok || startData.error) throw new Error(startData.error || ("HTTP " + start.status));
+    jobId = startData.job_id;
+    const total = startData.total || tokens.length;
+    let missed = 0;
+    for (let attempt = 0; attempt < 150; attempt++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      let res;
+      try {
+        res = await fetch("/api/compare/" + encodeURIComponent(jobId));
+      } catch (netErr) {
+        missed++;
+        status.textContent = "Connection dropped while comparing; the job keeps running on the server, retrying (" + missed + ")...";
+        if (missed >= 5) throw new Error("connection kept dropping; the compare job is still running on the server, try again in a moment");
+        continue;
       }
-      const c = r.counts || {};
-      return "<tr><td><strong>" + esc(r.symbol || r.mint) + "</strong><br><span class='mono muted'>"
-        + esc(r.mint) + "</span>" +
-        (r.resolved_from ? "<br><span class='mono muted'>Symbol " + esc(r.resolved_from.symbol) + " via " + esc(r.resolved_from.source) + "</span>" : "") + "</td>" +
-        "<td class='st " + esc(r.verdict) + "'>" + esc(r.verdict) + "</td>" +
-        "<td>" + (c.pass ?? 0) + " pass, " + (c.warn ?? 0) + " warn, " + (c.fail ?? 0) + " fail, " + (c.unknown ?? 0) + " unknown</td>" +
-        "<td>" + esc(r.token_type || "unknown") + "</td>" +
-        "<td>" + esc(r.worst_critical || "none") + (r.cached ? " <span class='badge'>cached</span>" : "") + "</td></tr>";
-    }).join("");
-    const rec = data.recommendation;
-    box.innerHTML =
-      (rec ? "<div class='compare-rec'><strong>Pick: " + esc(rec.symbol || rec.mint) + ".</strong> "
-        + esc(rec.reason) + "</div>" : "") +
-      "<table class='compare-table'><thead><tr><th>Token</th><th>Verdict</th><th>Rules</th><th>Type</th><th>Worst critical</th></tr></thead><tbody>"
-      + rows + "</tbody></table>" +
-      "<p class='small muted' style='margin-top:14px;'>" + esc(data.attribution || "") + "</p>";
-    status.textContent = "Compare complete.";
-    loadHistory();
+      let data;
+      try {
+        data = await res.json();
+      } catch (parseErr) {
+        throw new Error("server returned an unreadable response (HTTP " + res.status + "); retry in a moment");
+      }
+      if (!res.ok || data.error) throw new Error(data.error || ("HTTP " + res.status));
+      missed = 0;
+      const done = data.done || 0;
+      status.textContent = "Checked " + done + " of " + total + " tokens"
+        + (done < total ? "; each full check can take up to about 90 seconds." : ".");
+      if (done > 0) renderCompare(data);
+      if (data.status === "done") {
+        status.textContent = "Compare complete.";
+        loadHistory();
+        return;
+      }
+      if (data.status === "error") throw new Error(data.error || "compare job failed on the server");
+    }
+    throw new Error("compare is still running after 5 minutes; it keeps going on the server, try again in a moment");
   } catch (err) {
     status.textContent = "Compare failed: " + err.message;
   } finally {

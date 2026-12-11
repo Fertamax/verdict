@@ -351,3 +351,25 @@ validation: `/api/trending` answered 200 in ~1ms with the
 first-scan note, twice in a row; inline JS passes `node --check`.
 10 new tests in `tests/test_trending_snapshot.py`; 541 automated
 tests pass (`python3 -m unittest discover -s tests`).
+
+## Addendum 2026-12-11: parallel compare and async compare jobs
+
+Compare ran serially: BONK vs RAY measured 100.1s on the live
+site, at the edge proxy limit, so the browser often failed before
+the response arrived (the user reported "compare takes over 90s"
+and a failed compare). Tokens now run concurrently in a bounded
+pool of 4 workers, live evaluations capped at 2 at a time by a
+shared semaphore so upstream rate limits stay survivable, and
+POST /api/compare starts a background job returning 202 with a
+job id. The browser polls GET /api/compare/<job_id> every 2
+seconds, shows "Checked X of N tokens", and renders each row as
+it finishes; a dropped connection never loses the job. One bad
+token is an error row, never a failed compare. GET
+/api/compare?tokens=.. keeps the synchronous behavior. Inline
+JS passes node --check (no compile failure; the reported failure
+was the request timing out). Local validation: job for BONK vs
+RAY polled to done in about 101s (both fresh on this slow egress;
+serial would have been near 180s), pick RAY; sync GET on cached
+tokens answered in 0.004s; unknown job returns 404. 10 new tests
+in tests/test_compare_parallel.py; 551 automated tests pass
+(`python3 -m unittest discover tests`).

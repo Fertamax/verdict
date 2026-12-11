@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 31-rule engine, with 541
+brief, and a web app all run on the same 31-rule engine, with 551
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 16 Dec 2026 06:59 WIB).
 Not submitted yet.
@@ -449,10 +449,16 @@ python3 web/server.py        # or: ./web/run.sh
   limit 5, cached 5 minutes), `GET /api/history` (recent checks),
   `GET /api/health`, `POST /api/compare` (compare 2-4 tokens
   side by side: `{"tokens": [mint-or-symbol, ...]}`; each token
-  runs the same check pipeline, cache-first, and the response
-  carries a pick line naming the token with the most passes and
-  the fewest trap-class flags, or saying plainly when every
-  token carries a critical flag).
+  runs the same check pipeline, cache-first, in a bounded pool
+  of 4 workers with live evaluations capped at 2 at a time, and
+  the call starts a background job returning 202 with a job id;
+  the browser polls `GET /api/compare/<job_id>` for per-token
+  progress and partial rows, so a compare past the edge proxy
+  limit never fails the whole request. The response carries a
+  pick line naming the token with the most passes and the
+  fewest trap-class flags, or saying plainly when every
+  token carries a critical flag; `GET /api/compare?tokens=..`
+  runs the same compare synchronously).
 - Exit depth (readout only, never a rule): every check result
   carries an `exit_depth` readout with Jupiter swap quotes
   selling $500 / $2,500 / $10,000 into USDC, expected output
@@ -760,7 +766,7 @@ financial advice.
 
 ## Testing
 
-541 automated tests pass (`python3 -m unittest discover -s tests`),
+551 automated tests pass (`python3 -m unittest discover -s tests`),
 including `tests/test_a2_calibration.py` for the A2 aggregation,
 gates, demotions, and holder cohort split,
 `tests/test_unknown_explanations.py` for the detailed unknown

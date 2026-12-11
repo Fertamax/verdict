@@ -17,8 +17,12 @@ Serves the single-page UI and wraps the existing 31-rule engine
     POST /api/watch            -> add {mint, label} to the watchlist
     DELETE /api/watch?mint=    -> remove one watched mint
     GET /api/alerts            -> recent verdict-change alerts
-    POST /api/compare          -> compare 2-4 tokens side by side
-                                  ({"tokens": [mint-or-symbol, ...]})
+    POST /api/compare          -> start a compare job, 202 with
+                                  a job id; the browser polls
+                                  GET /api/compare/<job_id> for
+                                  per-token progress ({"tokens":
+                                  [mint-or-symbol, ...]})
+    GET /api/compare?tokens=.. -> same compare, synchronous
 
 Every check is stored in web/verdict.db (SQLite). A repeat check of
 the same mint within 15 minutes returns the stored result, labeled
@@ -36,6 +40,8 @@ Run:
 
 from __future__ import annotations
 
+import concurrent.futures
+import hashlib
 import json
 import os
 import re
@@ -83,8 +89,9 @@ WATCH_POLL_SECONDS = 15 * 60
 WATCHLIST_MAX = 25
 MINT_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 
-# Shared clients (throttled internally). Evaluations are serialized
-# through one lock so upstream rate limits are respected.
+# Shared clients (throttled internally). Live evaluations are
+# bounded to two at a time by one semaphore, so upstream rate
+# limits stay survivable; cache hits bypass it entirely.
 _client = TailScoutClient()
 _rugcheck = RugCheckClient(min_interval=1.0)
 _pumpfun = PumpFunClient(min_interval=1.0)
@@ -97,7 +104,7 @@ _locker_client = LockerClient(min_interval=1.0)
 _trades = TradesClient()
 _holders_client = HoldersClient(min_interval=1.0)
 _cluster_client = WalletClusterClient(min_interval=1.0)
-_eval_lock = threading.Lock()
+_eval_sem = threading.Semaphore(2)
 _db_lock = threading.Lock()
 _trending_cache: dict = {"at": 0.0, "payload": None}
 _trending_lock = threading.Lock()
@@ -778,7 +785,7 @@ def check_mint(mint: str) -> dict:
             "checked_at": hit["checked_at"],
             "attribution": ATTRIBUTION,
         }
-    with _eval_lock:
+    with _eval_sem:
         # Re-check cache inside the lock (another request may have run).
         hit = db_cached(mint)
         if hit is not None:
@@ -878,17 +885,23 @@ def _compare_summary(result: dict, mint: str, raw: str,
     }
 
 
-def compare_tokens(inputs, check_fn=None, resolve_fn=None) -> dict:
+def compare_tokens(inputs, check_fn=None, resolve_fn=None,
+                   on_result=None) -> dict:
     """Compare 2-4 tokens side by side.
 
-    Reuses check_mint per token (cache-first, serialized by the
-    same lock), so a repeated compare costs no extra upstream
-    calls. Inputs are mints or ticker symbols; duplicates are
-    dropped; an unresolvable input becomes an error row instead
-    of killing the compare. The recommendation picks the highest
-    pass count, fewest trap-class flags first on ties, and says
-    plainly when every token carries a critical flag. It is a
-    display ranking, not a verdict and not financial advice.
+    Tokens are evaluated concurrently in a bounded pool of at most
+    4 workers, so wall time approaches the slowest single token
+    instead of the sum. Live evaluations are still bounded to two
+    at a time by the shared semaphore inside check_mint, so
+    upstream rate limits stay survivable; cached tokens return
+    instantly and never take a slot. Inputs are mints or ticker
+    symbols; duplicates are dropped; an unresolvable input becomes
+    an error row instead of killing the compare. The recommendation
+    picks the highest pass count, fewest trap-class flags first on
+    ties, and says plainly when every token carries a critical flag.
+    It is a display ranking, not a verdict and not financial advice.
+    on_result, when given, is called with (index, row) as each
+    token finishes, so callers can stream progress.
     """
     check = check_fn or check_mint
     resolve = resolve_fn or _resolve_input
@@ -901,24 +914,36 @@ def compare_tokens(inputs, check_fn=None, resolve_fn=None) -> dict:
         raise ValueError("compare needs 2 to 4 tokens")
     if len(raw_list) > 4:
         raise ValueError("compare takes at most 4 tokens")
-    results: list[dict] = []
+    resolved: list[tuple[str, str | None, str | None]] = []
     for raw in raw_list:
         mint, source = resolve(raw)
+        resolved.append((raw, mint, source))
+
+    def run_one(item: tuple[int, tuple[str, str | None, str | None]]
+                ) -> tuple[int, dict]:
+        idx, (raw, mint, source) = item
         if mint is None:
-            results.append({
+            row = {
                 "input": raw, "mint": None,
                 "error": (f"no token found for '{raw}': expected a "
                           "Solana mint address or a ticker symbol "
-                          "such as BONK")})
-            continue
-        try:
-            result = check(mint)
-        except Exception as e:  # one bad token never kills a compare
-            results.append({
-                "input": raw, "mint": mint,
-                "error": f"check failed: {type(e).__name__}: {e}"})
-            continue
-        results.append(_compare_summary(result, mint, raw, source))
+                          "such as BONK")}
+        else:
+            try:
+                result = check(mint)
+            except Exception as e:  # one bad token never kills a compare
+                row = {
+                    "input": raw, "mint": mint,
+                    "error": f"check failed: {type(e).__name__}: {e}"}
+            else:
+                row = _compare_summary(result, mint, raw, source)
+        if on_result is not None:
+            on_result(idx, row)
+        return idx, row
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        results = [row for _, row in pool.map(
+            run_one, list(enumerate(resolved)))]
     ok = [r for r in results if "error" not in r]
     recommendation = None
     if ok:
@@ -945,6 +970,96 @@ def compare_tokens(inputs, check_fn=None, resolve_fn=None) -> dict:
                           "reason": reason}
     return {"results": results, "recommendation": recommendation,
             "attribution": ATTRIBUTION}
+
+
+# ---------------------------------------------------------------- compare jobs
+# A 2-4 token compare can take over 90 seconds wall time even
+# parallelized, past the edge proxy limit, so POST /api/compare
+# runs it in a background thread and the browser polls
+# GET /api/compare/<job_id> for per-token progress. Each poll is
+# a fast read; a dropped connection never loses the job.
+_COMPARE_JOBS: dict = {}
+_compare_jobs_lock = threading.Lock()
+_COMPARE_JOB_TTL_SECONDS = 10 * 60
+_COMPARE_JOB_MAX = 20
+
+
+def _compare_job_public(job: dict) -> dict:
+    done = [r for r in job["results"] if r is not None]
+    payload = {
+        "job_id": job["id"],
+        "status": job["status"],
+        "total": job["total"],
+        "done": len(done),
+        "results": done,
+        "recommendation": job["recommendation"],
+        "attribution": ATTRIBUTION,
+    }
+    if job.get("error"):
+        payload["error"] = job["error"]
+    return payload
+
+
+def _run_compare_job(job: dict, inputs: list,
+                     check_fn=None, resolve_fn=None) -> None:
+    def on_result(idx: int, row: dict) -> None:
+        with _compare_jobs_lock:
+            job["results"][idx] = row
+    try:
+        out = compare_tokens(inputs, check_fn=check_fn,
+                             resolve_fn=resolve_fn, on_result=on_result)
+        with _compare_jobs_lock:
+            job["recommendation"] = out["recommendation"]
+            job["status"] = "done"
+    except Exception as e:  # the job reports its own failure, never hangs
+        with _compare_jobs_lock:
+            job["status"] = "error"
+            job["error"] = f"{type(e).__name__}: {e}"
+
+
+def _start_compare_job(inputs, check_fn=None,
+                       resolve_fn=None) -> dict:
+    """Validate inputs, start a background compare, return the job.
+
+    Raises ValueError for fewer than 2 or more than 4 tokens, the
+    same as compare_tokens, so callers get the 400 before any work.
+    """
+    raw_list: list[str] = []
+    for raw in inputs or []:
+        s = str(raw or "").strip()
+        if s and s.upper() not in [r.upper() for r in raw_list]:
+            raw_list.append(s)
+    if len(raw_list) < 2:
+        raise ValueError("compare needs 2 to 4 tokens")
+    if len(raw_list) > 4:
+        raise ValueError("compare takes at most 4 tokens")
+    now = time.monotonic()
+    job = {"id": hashlib.sha256(
+        f"{now}-{raw_list}".encode("utf-8")).hexdigest()[:16],
+        "status": "running", "total": len(raw_list),
+        "results": [None] * len(raw_list),
+        "recommendation": None, "created_at": now}
+    with _compare_jobs_lock:
+        stale = [k for k, j in _COMPARE_JOBS.items()
+                 if now - j["created_at"] > _COMPARE_JOB_TTL_SECONDS]
+        for k in stale:
+            del _COMPARE_JOBS[k]
+        while len(_COMPARE_JOBS) >= _COMPARE_JOB_MAX:
+            oldest = min(_COMPARE_JOBS,
+                         key=lambda k: _COMPARE_JOBS[k]["created_at"])
+            del _COMPARE_JOBS[oldest]
+        _COMPARE_JOBS[job["id"]] = job
+    thread = threading.Thread(
+        target=_run_compare_job, args=(job, raw_list),
+        kwargs={"check_fn": check_fn, "resolve_fn": resolve_fn},
+        daemon=True, name="verdict-compare-job")
+    thread.start()
+    return job
+
+
+def _get_compare_job(job_id: str) -> dict | None:
+    with _compare_jobs_lock:
+        return _COMPARE_JOBS.get(job_id)
 
 
 def _compute_trending() -> dict:
@@ -979,7 +1094,7 @@ def _compute_trending() -> dict:
         if not addr:
             continue
         try:
-            with _eval_lock:
+            with _eval_sem:
                 entry = evaluate_pool(pool, addr)
         except Exception:
             continue
@@ -1263,6 +1378,13 @@ class Handler(BaseHTTPRequestHandler):
                         [t for t in raw.split(",") if t.strip()]))
                 except ValueError as e:
                     self._json(400, {"error": str(e)})
+            elif route.startswith("/api/compare/"):
+                job = _get_compare_job(route.split("/")[-1])
+                if job is None:
+                    self._json(404, {"error": "unknown compare job: "
+                                               "it may have expired"})
+                    return
+                self._json(200, _compare_job_public(job))
             elif route == "/api/trending":
                 self._json(200, trending())
             elif route == "/api/history":
@@ -1332,9 +1454,13 @@ class Handler(BaseHTTPRequestHandler):
                                                '{"tokens": [...]}'})
                     return
                 try:
-                    self._json(200, compare_tokens(tokens))
+                    job = _start_compare_job(tokens)
                 except ValueError as e:
                     self._json(400, {"error": str(e)})
+                    return
+                self._json(202, {"job_id": job["id"],
+                                 "status": "running",
+                                 "total": job["total"]})
                 return
             if route != "/api/watch":
                 self._json(404, {"error": f"unknown route: {route}"})
