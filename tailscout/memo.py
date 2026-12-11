@@ -309,6 +309,50 @@ def _token_type_lines(entry: dict) -> list[str]:
     return lines
 
 
+def _exit_depth_lines(entry: dict) -> list[str]:
+    """Exit-depth readout section (display only, never a rule)."""
+    lines = ["## Exit depth", ""]
+    ed = entry.get("exit_depth")
+    if not isinstance(ed, dict) or not ed.get("tiers"):
+        lines += [
+            "Exit depth unavailable (not computed for this check).",
+            "",
+        ]
+        return lines
+    lines += [
+        "What a Jupiter sell quote returns for three fixed sizes "
+        "into USDC. A quote is a route probe, not a simulated "
+        "transfer: a transfer hook or freeze authority could "
+        "still block a real sale. This readout never feeds the "
+        "verdict.",
+        "",
+        "| Sell size | Expected back | Price impact |",
+        "|---|---|---|",
+    ]
+    for t in ed["tiers"]:
+        out = _fmt_usd(t.get("out_usd"))
+        impact = _fmt_pct(t.get("price_impact_pct"))
+        usd_txt = (f"${t.get('usd'):,}"
+                   if isinstance(t.get("usd"), (int, float))
+                   else "unknown")
+        lines.append(
+            f"| {usd_txt} | {out} | {impact} |")
+    safe = ed.get("max_safe_exit_usd")
+    lines += [
+        "",
+        ("Largest quoted sell with price impact at or under 5% "
+         f"(PROPOSAL line): ${safe:,.0f}." if isinstance(safe, (int, float))
+         else "No quoted tier stayed at or under 5% price impact "
+              "(PROPOSAL line), or no quote returned."),
+        "",
+        str(ed.get("note") or ""),
+        "",
+        "Source: Jupiter (swap quote).",
+        "",
+    ]
+    return lines
+
+
 def render_memo(entry: dict, now: datetime | None = None) -> str:
     """Markdown memo for one scout verdict entry."""
     now = now or datetime.now(timezone.utc)
@@ -435,6 +479,7 @@ def render_memo(entry: dict, now: datetime | None = None) -> str:
     ]
     lines += _holders_lines(entry, sources)
     lines += _token_type_lines(entry)
+    lines += _exit_depth_lines(entry)
     lines += [
         "## Rule results",
         "",

@@ -286,3 +286,51 @@ Blackbox cases, all against the local server unless noted:
   used when Jupiter returns no exact match; CoinGecko search
   was not used because it returns coin ids, not Solana mints,
   and would need a second call per candidate.
+
+## Addendum: 2026-12-11 round-3 features (compare, exit depth, showcase)
+
+Source: competitor-watch-2026-12-11-round3.md (12 public DD/guard
+projects; no rival shows 31 fixed rules, A2 calibration, a 10/10
+rug backtest, or launch-window reconstruction). Three features
+built on the 31-rule build; no rule changed, no re-calibration.
+
+- 531 automated tests pass (`python3 -m unittest discover -s tests`),
+  23 new in `tests/test_compare_exit_showcase.py`.
+- Compare mode: `POST /api/compare` with `{"tokens": [...]}` (2-4
+  mints or symbols; also `GET /api/compare?tokens=A,B`). Unit
+  tests cover 2-token and 4-token input, duplicate dropping,
+  1-token and 5-token rejection (400), unresolvable input as an
+  error row, a failed token as an error row, and the pick line
+  (highest pass count, fewest criticals; "none is clean" when
+  every token carries a critical flag). Web Compare panel added
+  (nav + slide), with a preset button (Fartcoin vs BONK vs
+  ZEREBRO).
+- Exit depth: `tailscout/exit_depth.py`, pure function plus
+  `JupiterClient.quote_sell_usdc` (token to USDC, with
+  priceImpactPct). Tiers $500 / $2,500 / $10,000; max safe exit
+  is the largest tier at or under 5% impact (PROPOSAL). Readout
+  only: it never feeds `evaluate()`, and a missing quote reads
+  unknown. Unit tests cover tier math, no-price, no-route,
+  all-tiers-over-line, and quote-failure-never-raises; the memo
+  renders an "## Exit depth" section and the Check panel shows
+  an Exit depth box under the chart.
+- Showcase strip: static strip above the Check panel (31 fixed
+  rules, 10/10 known rugs caught, 0 invented figures, 531
+  automated tests) linking to the rules panel, the backtest doc,
+  and the test report, plus three one-click preset checks
+  (Fartcoin, BONK, ZEREBRO). Presets run the normal check; their
+  labels say "try a pass, a warn, a fail" from the 2026-12-05
+  validation, and live verdicts can change.
+- Live validation (local server, keyless, 2026-12-11): compare
+  BONK vs RAY, 200 in 136s (both fresh): Bonk warn 14/4/3/10,
+  RAY warn 17/3/1/10, pick RAY (no trap-class flags, highest
+  pass count). Exit-depth happy path verified against real
+  Jupiter quotes: BONK at $0.000001855 live price, $500 returns
+  $499.59 (0.001% impact), $2,500 returns $2,493.65, $10,000
+  returns $9,943.78, max safe exit $10,000. On this run the
+  GeckoTerminal token-pools endpoint truncated
+  (IncompleteRead) on the VM egress, so the full local checks
+  degraded honestly (pools_error recorded, price unknown,
+  exit depth unknown, never estimated); the degraded path is
+  itself the tested behavior. The Railway origin needs one
+  Check for updates tap to serve this build.

@@ -17,6 +17,8 @@ Serves the single-page UI and wraps the existing 31-rule engine
     POST /api/watch            -> add {mint, label} to the watchlist
     DELETE /api/watch?mint=    -> remove one watched mint
     GET /api/alerts            -> recent verdict-change alerts
+    POST /api/compare          -> compare 2-4 tokens side by side
+                                  ({"tokens": [mint-or-symbol, ...]})
 
 Every check is stored in web/verdict.db (SQLite). A repeat check of
 the same mint within 15 minutes returns the stored result, labeled
@@ -56,6 +58,7 @@ from tailscout.chart_client import fetch_ohlcv  # noqa: E402
 from tailscout.coingecko_client import ApiError, TailScoutClient  # noqa: E402
 from tailscout.creator_client import CreatorClient  # noqa: E402
 from tailscout.dexscreener_client import DexScreenerClient  # noqa: E402
+from tailscout.exit_depth import compute_exit_depth  # noqa: E402
 from tailscout.holders_client import HoldersClient  # noqa: E402
 from tailscout.jupiter_client import JupiterClient  # noqa: E402
 from tailscout.launch_client import LaunchClient  # noqa: E402
@@ -541,6 +544,18 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
               and not isinstance(decimals, bool)
               and 0 <= int(decimals) <= 18 else 1_000_000)
     sell_quote = _jupiter.quote_sell(addr, amount)
+    # Exit-depth readout (NOT a rule): Jupiter quotes selling
+    # $500 / $2,500 / $10,000 into USDC. Quote failures read
+    # unknown and never touch the verdict.
+    try:
+        price_f = float(attrs.get("base_token_price_usd"))
+    except (TypeError, ValueError):
+        price_f = None
+    dec_int = (int(decimals) if isinstance(decimals, (int, float))
+               and not isinstance(decimals, bool) else None)
+    exit_depth = compute_exit_depth(
+        lambda amt: _jupiter.quote_sell_usdc(addr, amt),
+        price_f, dec_int)
     ticker_matches = (_jupiter.search_symbol(str(info["symbol"]))
                       if info.get("symbol") else None)
     trades_data = _trades.get(attrs.get("address"))
@@ -562,6 +577,8 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
         info=info, jupiter=jup_data,
         cg_categories=_client.coin_categories(addr),
         pool_created_at=attrs.get("pool_created_at"))
+    # Exit-depth readout: display only, never a rule input.
+    entry["exit_depth"] = exit_depth
     entry["token"] = addr
     backend = "coingecko" if _client.use_coingecko else "geckoterminal"
     entry.update({
@@ -624,6 +641,7 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
                                else "unavailable"),
             "token_type": ("jupiter-tags+coingecko-categories"
                            if jup_data is not None else "unavailable"),
+            "exit_depth": "jupiter-swap-quote",
         },
     })
     if curve_data is not None:
@@ -823,6 +841,107 @@ def check_mint(mint: str) -> dict:
         "checked_at": checked_at,
         "attribution": ATTRIBUTION,
     }
+
+
+def _resolve_input(raw: str) -> tuple[str | None, str | None]:
+    """One compare input: a base58 mint passes through, a ticker
+    resolves via resolve_symbol. Returns (mint, source)."""
+    raw = (raw or "").strip()
+    if not raw:
+        return None, None
+    if MINT_RE.match(raw):
+        return raw, None
+    return resolve_symbol(raw)
+
+
+def _compare_summary(result: dict, mint: str, raw: str,
+                     source: str | None) -> dict:
+    entry = result.get("entry") or {}
+    crit = entry.get("critical_fails") or []
+    tt = entry.get("token_type") or {}
+    return {
+        "input": raw,
+        "mint": mint,
+        "symbol": result.get("symbol") or entry.get("symbol"),
+        "verdict": result.get("verdict"),
+        "counts": result.get("counts"),
+        "token_type": tt.get("label"),
+        "worst_critical": crit[0] if crit else None,
+        "critical_fails": crit,
+        "cached": result.get("cached", False),
+        "checked_at": result.get("checked_at"),
+        "resolved_from": ({"symbol": raw.upper(), "source": source}
+                          if source else None),
+    }
+
+
+def compare_tokens(inputs, check_fn=None, resolve_fn=None) -> dict:
+    """Compare 2-4 tokens side by side.
+
+    Reuses check_mint per token (cache-first, serialized by the
+    same lock), so a repeated compare costs no extra upstream
+    calls. Inputs are mints or ticker symbols; duplicates are
+    dropped; an unresolvable input becomes an error row instead
+    of killing the compare. The recommendation picks the highest
+    pass count, fewest trap-class flags first on ties, and says
+    plainly when every token carries a critical flag. It is a
+    display ranking, not a verdict and not financial advice.
+    """
+    check = check_fn or check_mint
+    resolve = resolve_fn or _resolve_input
+    raw_list: list[str] = []
+    for raw in inputs or []:
+        s = str(raw or "").strip()
+        if s and s.upper() not in [r.upper() for r in raw_list]:
+            raw_list.append(s)
+    if len(raw_list) < 2:
+        raise ValueError("compare needs 2 to 4 tokens")
+    if len(raw_list) > 4:
+        raise ValueError("compare takes at most 4 tokens")
+    results: list[dict] = []
+    for raw in raw_list:
+        mint, source = resolve(raw)
+        if mint is None:
+            results.append({
+                "input": raw, "mint": None,
+                "error": (f"no token found for '{raw}': expected a "
+                          "Solana mint address or a ticker symbol "
+                          "such as BONK")})
+            continue
+        try:
+            result = check(mint)
+        except Exception as e:  # one bad token never kills a compare
+            results.append({
+                "input": raw, "mint": mint,
+                "error": f"check failed: {type(e).__name__}: {e}"})
+            continue
+        results.append(_compare_summary(result, mint, raw, source))
+    ok = [r for r in results if "error" not in r]
+    recommendation = None
+    if ok:
+        def rank(r: dict):
+            c = r.get("counts") or {}
+            return (c.get("pass") or 0,
+                    -(len(r.get("critical_fails") or [])),
+                    -(c.get("fail") or 0))
+        best = max(ok, key=rank)
+        crit = best.get("critical_fails") or []
+        counts = best.get("counts") or {}
+        name = best.get("symbol") or best.get("mint")
+        if crit:
+            reason = (f"{name} has the fewest trap-class flags "
+                      f"({len(crit)}), but every compared token "
+                      f"carries a critical flag, so none is clean.")
+        else:
+            reason = (f"{name} has no trap-class flags and the "
+                      f"highest pass count ({counts.get('pass')} of "
+                      f"{counts.get('total')} rules). A pass means "
+                      f"no trap-class flags were found, not a "
+                      f"safety guarantee.")
+        recommendation = {"mint": best["mint"], "symbol": best.get("symbol"),
+                          "reason": reason}
+    return {"results": results, "recommendation": recommendation,
+            "attribution": ATTRIBUTION}
 
 
 def trending() -> dict:
@@ -1049,6 +1168,13 @@ class Handler(BaseHTTPRequestHandler):
                                  "base58 Solana address (32-44 chars)"})
                     return
                 self._json(200, chart(mint))
+            elif route == "/api/compare":
+                raw = (qs.get("tokens") or [""])[0]
+                try:
+                    self._json(200, compare_tokens(
+                        [t for t in raw.split(",") if t.strip()]))
+                except ValueError as e:
+                    self._json(400, {"error": str(e)})
             elif route == "/api/trending":
                 self._json(200, trending())
             elif route == "/api/history":
@@ -1104,6 +1230,24 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         route = urlparse(self.path).path
         try:
+            if route == "/api/compare":
+                body = self._read_json_body()
+                if body is None:
+                    self._json(400, {"error": "expected a JSON body "
+                                               '{"tokens": [...]}'})
+                    return
+                tokens = body.get("tokens")
+                if tokens is None:
+                    tokens = body.get("mints")
+                if not isinstance(tokens, list):
+                    self._json(400, {"error": "expected a JSON body "
+                                               '{"tokens": [...]}'})
+                    return
+                try:
+                    self._json(200, compare_tokens(tokens))
+                except ValueError as e:
+                    self._json(400, {"error": str(e)})
+                return
             if route != "/api/watch":
                 self._json(404, {"error": f"unknown route: {route}"})
                 return

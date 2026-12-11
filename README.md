@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 31-rule engine, with 508
+brief, and a web app all run on the same 31-rule engine, with 531
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 16 Dec 2026 06:59 WIB).
 Not submitted yet.
@@ -447,7 +447,26 @@ python3 web/server.py        # or: ./web/run.sh
   DexScreener fallback, and the resolved mint is shown on the
   result), `GET /api/trending` (scout trending pools,
   limit 5, cached 5 minutes), `GET /api/history` (recent checks),
-  `GET /api/health`.
+  `GET /api/health`, `POST /api/compare` (compare 2-4 tokens
+  side by side: `{"tokens": [mint-or-symbol, ...]}`; each token
+  runs the same check pipeline, cache-first, and the response
+  carries a pick line naming the token with the most passes and
+  the fewest trap-class flags, or saying plainly when every
+  token carries a critical flag).
+- Exit depth (readout only, never a rule): every check result
+  carries an `exit_depth` readout with Jupiter swap quotes
+  selling $500 / $2,500 / $10,000 into USDC, expected output
+  and price impact per tier, and `max_safe_exit_usd`, the
+  largest tier whose impact stays at or under 5% (PROPOSAL).
+  It is shown in the Check panel under the chart and in the
+  memo, with the note that a quote is a route probe, not a
+  simulated transfer. A missing quote reads unknown and never
+  touches the verdict.
+- Showcase strip: the Check panel opens with a static strip
+  (31 fixed rules, 10/10 known rugs caught, 0 invented
+  figures, automated test count, with links to the rules,
+  backtest, and test report) plus three one-click preset
+  checks (Fartcoin, BONK, ZEREBRO).
 - MCP server: `python3 -m tailscout.mcp_server` speaks MCP over
   stdio (JSON-RPC 2.0) with four tools: `check_token`
   (mint address or symbol), `trending`, `watchlist`, and
@@ -487,7 +506,8 @@ python3 web/server.py        # or: ./web/run.sh
   plus a mint-green particle field on black, behind the panels,
   pointer-events none, `prefers-reduced-motion` respected).
   Panels: Check (paste a mint, get the verdict card, key figures,
-  rule table, and full memo), Trending (live scout cards), Rules
+  rule table, and full memo), Compare (up to four tokens side by
+  side), Trending (live scout cards), Rules
   (the 31 published rules), History (SQLite-backed recent checks),
   About (methodology, attribution, honest limits). The History
   panel also carries the watchlist and recent verdict changes.
@@ -733,7 +753,7 @@ financial advice.
 
 ## Testing
 
-508 automated tests pass (`python3 -m unittest discover -s tests`),
+531 automated tests pass (`python3 -m unittest discover -s tests`),
 including `tests/test_a2_calibration.py` for the A2 aggregation,
 gates, demotions, and holder cohort split,
 `tests/test_unknown_explanations.py` for the detailed unknown
@@ -747,7 +767,9 @@ the bounded wallet-age and first-funder sampling behind rules
 30-31, `tests/test_watchlist.py` for watchlist CRUD,
 verdict-change detection, and Telegram gating, and
 `tests/test_pools_guard_symbol_mcp.py` for the pool-list
-degradation guard, symbol search, and the MCP server.
+degradation guard, symbol search, and the MCP server, and
+`tests/test_compare_exit_showcase.py` for compare mode, the
+exit-depth readout, and the showcase strip.
 A formal whitebox and blackbox test report from 2026-12-05, with
 per-case expected versus actual results against the live site,
 is in [test-report-2026-12-05.md](test-report-2026-12-05.md)

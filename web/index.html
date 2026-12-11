@@ -132,6 +132,27 @@
   }
   .hero-stats b { color: var(--mint); font-weight: 600; }
   .hero-stats span { white-space: nowrap; }
+
+  /* Judge-terminal showcase strip (static proof, above the check) */
+  .showcase {
+    display: flex; gap: 10px 22px; flex-wrap: wrap; align-items: center;
+    margin-bottom: 22px; padding: 12px 16px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    font-family: var(--mono); font-size: var(--fs-label); letter-spacing: var(--ls-label);
+    text-transform: uppercase;
+  }
+  .showcase-stat { color: var(--muted); text-decoration: none; white-space: nowrap; }
+  .showcase-stat:hover { color: var(--text); }
+  .showcase-stat b { color: var(--mint); font-weight: 600; }
+  .showcase-presets { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-left: auto; text-transform: none; letter-spacing: 0; font-family: inherit; }
+
+  /* Compare panel */
+  .compare-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 20px; }
+  .compare-inputs input { width: 100%; padding: 12px 14px; background: rgba(0,0,0,.4); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-family: var(--mono); font-size: 13.5px; }
+  .compare-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+  .compare-table th, .compare-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .compare-table th { font-family: var(--mono); font-size: var(--fs-label); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--muted); }
+  .compare-rec { margin-top: 18px; padding: 14px 16px; background: var(--mint-dim); border: 1px solid rgba(20,241,149,.35); border-radius: 12px; }
   p { color: #d7dcd9; }
   .muted { color: var(--muted); }
   .small { font-size: 13px; }
@@ -390,6 +411,7 @@
   </a>
   <nav class="nav-links" aria-label="Panels">
     <a href="#check" data-nav="check" class="active">Check</a>
+    <a href="#compare" data-nav="compare">Compare</a>
     <a href="#trending" data-nav="trending">Trending</a>
     <a href="#rules" data-nav="rules">Rules</a>
     <a href="#history" data-nav="history">History</a>
@@ -403,6 +425,17 @@
 
       <div class="swiper-slide">
         <section class="panel" id="check">
+          <div class="showcase" aria-label="Verdict at a glance">
+            <a class="showcase-stat" href="#rules"><b>31</b> fixed rules</a>
+            <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/backtest-2026-12-05.md" target="_blank" rel="noopener"><b>10/10</b> known rugs caught</a>
+            <a class="showcase-stat" href="#about"><b>0</b> invented figures</a>
+            <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/test-report-2026-12-05.md" target="_blank" rel="noopener"><b>531</b> automated tests</a>
+            <span class="showcase-presets"><span class="small muted">Try a pass, a warn, a fail:</span>
+              <button class="chip" type="button" data-mint="9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump">Fartcoin</button>
+              <button class="chip" type="button" data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</button>
+              <button class="chip" type="button" data-mint="8x5VqbHA8D7NkD52uNuS5nnt3PwA8pLD34ymskeSo2Wn">ZEREBRO</button>
+            </span>
+          </div>
           <div class="hero-grid">
             <div class="hero-copy">
               <div class="kicker">Solana token due diligence</div>
@@ -435,6 +468,26 @@
           </div>
 
           <div id="checkResult"></div>
+        </section>
+      </div>
+
+      <div class="swiper-slide">
+        <section class="panel" id="compare">
+          <div class="kicker">Side by side</div>
+          <h2>Compare up to four tokens.</h2>
+          <p class="lead">Paste mint addresses or ticker symbols. Each token runs the same 31 rules; cached repeats return instantly. The pick line names the token with the most passes and the fewest trap-class flags. It is a display ranking, not a verdict and not financial advice.</p>
+          <div class="compare-inputs">
+            <input id="cmp0" type="text" spellcheck="false" autocomplete="off" placeholder="Token 1: mint or symbol" aria-label="Compare token 1">
+            <input id="cmp1" type="text" spellcheck="false" autocomplete="off" placeholder="Token 2: mint or symbol" aria-label="Compare token 2">
+            <input id="cmp2" type="text" spellcheck="false" autocomplete="off" placeholder="Token 3 (optional)" aria-label="Compare token 3">
+            <input id="cmp3" type="text" spellcheck="false" autocomplete="off" placeholder="Token 4 (optional)" aria-label="Compare token 4">
+          </div>
+          <div style="margin-top:16px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <button class="primary" id="compareBtn" type="button">Compare</button>
+            <button class="ghost" id="comparePresetBtn" type="button">Try Fartcoin vs BONK vs ZEREBRO</button>
+            <span class="small muted" id="compareStatus"></span>
+          </div>
+          <div id="compareResult"></div>
         </section>
       </div>
 
@@ -979,6 +1032,25 @@ function renderVerdict(data) {
       (tt.explainer ? " " + esc(tt.explainer) : "") + "</p></div>";
   }
 
+  const ed = e.exit_depth || null;
+  let exitHtml = "";
+  if (ed && Array.isArray(ed.tiers) && ed.tiers.length) {
+    const tierRows = ed.tiers.map((t) =>
+      "<tr><td class='mono'>$" + esc(Number(t.usd).toLocaleString("en-US")) + "</td>" +
+      "<td>" + esc(t.out_usd == null ? "unknown" : "$" + Number(t.out_usd).toLocaleString("en-US", { maximumFractionDigits: 2 })) + "</td>" +
+      "<td>" + esc(t.price_impact_pct == null ? "unknown" : Number(t.price_impact_pct).toFixed(2) + "%") + "</td></tr>"
+    ).join("");
+    const safeTxt = (typeof ed.max_safe_exit_usd === "number")
+      ? "Largest quoted sell with price impact at or under 5%: $" + ed.max_safe_exit_usd.toLocaleString("en-US") + "."
+      : "No quoted tier stayed at or under 5% price impact, or no quote returned.";
+    exitHtml =
+      "<div class='type-box'><div class='type-head'><span class='type-title'>Exit depth</span>" +
+      "<span class='holders-note'>readout only, never part of the verdict</span></div>" +
+      "<table class='holders-table'><thead><tr><th>Sell size</th><th>Expected back (USDC)</th><th>Price impact</th></tr></thead><tbody>" + tierRows + "</tbody></table>" +
+      "<p class='holders-conc'>" + esc(safeTxt) + "</p>" +
+      "<p class='type-note'>" + esc(ed.note || "") + " Source: Jupiter (swap quote).</p></div>";
+  }
+
   $("checkResult").innerHTML =
     "<div class='verdict-card'>" +
       "<div class='verdict-head'>" +
@@ -999,6 +1071,7 @@ function renderVerdict(data) {
       "<div class='chart-box'><div class='chart-head'><span class='chart-title'>Price, hourly</span>" +
       "<span class='chart-note' id='chartNote'>Loading chart...</span></div>" +
       "<div id='priceChart'></div></div>" +
+      exitHtml +
       typeHtml +
       holdersHtml +
       "<table class='rules-table'><thead><tr><th>Rule</th><th>Status</th><th>Detail</th><th>Source</th></tr></thead><tbody>" + rulesRows + "</tbody></table>" +
@@ -1114,6 +1187,69 @@ document.querySelectorAll(".chip[data-mint]").forEach((chip) => {
     $("mintInput").value = chip.dataset.mint;
     runCheck(chip.dataset.mint);
   });
+});
+
+/* ---------- Compare panel ---------- */
+async function runCompare() {
+  const btn = $("compareBtn"), status = $("compareStatus"), box = $("compareResult");
+  const tokens = ["cmp0", "cmp1", "cmp2", "cmp3"]
+    .map((id) => $(id).value.trim()).filter(Boolean);
+  if (tokens.length < 2) {
+    status.textContent = "Enter at least two tokens to compare.";
+    return;
+  }
+  btn.disabled = true;
+  box.innerHTML = "";
+  status.textContent = "Checking " + tokens.length + " tokens in turn (cached repeats return instantly; a full check can take up to about 90 seconds each).";
+  try {
+    const res = await fetch("/api/compare", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tokens })
+    });
+    let data;
+    try {
+      data = await res.json();
+    } catch (parseErr) {
+      throw new Error("server returned an unreadable response (HTTP " + res.status + "); retry in a moment");
+    }
+    if (!res.ok || data.error) throw new Error(data.error || ("HTTP " + res.status));
+    const rows = (data.results || []).map((r) => {
+      if (r.error) {
+        return "<tr><td class='mono'>" + esc(r.input) + "</td><td colspan='4'>"
+          + esc(r.error) + "</td></tr>";
+      }
+      const c = r.counts || {};
+      return "<tr><td><strong>" + esc(r.symbol || r.mint) + "</strong><br><span class='mono muted'>"
+        + esc(r.mint) + "</span>" +
+        (r.resolved_from ? "<br><span class='mono muted'>Symbol " + esc(r.resolved_from.symbol) + " via " + esc(r.resolved_from.source) + "</span>" : "") + "</td>" +
+        "<td class='st " + esc(r.verdict) + "'>" + esc(r.verdict) + "</td>" +
+        "<td>" + (c.pass ?? 0) + " pass, " + (c.warn ?? 0) + " warn, " + (c.fail ?? 0) + " fail, " + (c.unknown ?? 0) + " unknown</td>" +
+        "<td>" + esc(r.token_type || "unknown") + "</td>" +
+        "<td>" + esc(r.worst_critical || "none") + (r.cached ? " <span class='badge'>cached</span>" : "") + "</td></tr>";
+    }).join("");
+    const rec = data.recommendation;
+    box.innerHTML =
+      (rec ? "<div class='compare-rec'><strong>Pick: " + esc(rec.symbol || rec.mint) + ".</strong> "
+        + esc(rec.reason) + "</div>" : "") +
+      "<table class='compare-table'><thead><tr><th>Token</th><th>Verdict</th><th>Rules</th><th>Type</th><th>Worst critical</th></tr></thead><tbody>"
+      + rows + "</tbody></table>" +
+      "<p class='small muted' style='margin-top:14px;'>" + esc(data.attribution || "") + "</p>";
+    status.textContent = "Compare complete.";
+    loadHistory();
+  } catch (err) {
+    status.textContent = "Compare failed: " + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+$("compareBtn").addEventListener("click", runCompare);
+$("comparePresetBtn").addEventListener("click", () => {
+  $("cmp0").value = "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump";
+  $("cmp1").value = "BONK";
+  $("cmp2").value = "8x5VqbHA8D7NkD52uNuS5nnt3PwA8pLD34ymskeSo2Wn";
+  $("cmp3").value = "";
+  runCompare();
 });
 
 /* ---------- Trending panel ---------- */
@@ -1317,7 +1453,7 @@ $("rulesBody").innerHTML = RULES.map((r) =>
 
 /* ---------- Slide navigation (Swiper + GSAP, stacked fallback) ---------- */
 const navLinks = document.querySelectorAll(".nav-links a");
-const PANEL_IDS = ["check", "trending", "rules", "history", "about"];
+const PANEL_IDS = ["check", "compare", "trending", "rules", "history", "about"];
 function setActiveNav(id) {
   navLinks.forEach((a) => a.classList.toggle("active", a.dataset.nav === id));
 }

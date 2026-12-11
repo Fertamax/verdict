@@ -40,7 +40,8 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 
-from .pumpfun_client import USER_AGENT
+from .exit_depth import USDC_MINT  # noqa: E402
+from .pumpfun_client import USER_AGENT  # noqa: E402
 
 JUPITER_BASE = "https://lite-api.jup.ag"
 
@@ -288,6 +289,42 @@ class JupiterClient:
         elif status == 400 and isinstance(payload, dict) \
                 and payload.get("errorCode") == "NO_ROUTES_FOUND":
             result = {"routable": False, "out_amount": None,
+                      "error_code": "NO_ROUTES_FOUND"}
+        self._quote_cache[key] = result
+        return result
+
+    def quote_sell_usdc(self, mint: str, amount: int) -> dict | None:
+        """Sell quote (token -> USDC) for the exit-depth readout.
+
+        Same quote API as quote_sell, output leg USDC instead of
+        SOL, plus the priceImpactPct the API returns. Returns
+        {"routable": bool, "out_amount": str|None,
+         "price_impact_pct": float|None, "error_code": str|None}
+        or None on transport failure. A quote proves a route
+        exists; it is NOT a simulated transfer.
+        """
+        key = f"usdc:{mint}:{amount}"
+        if key in self._quote_cache:
+            return self._quote_cache[key]
+        url = (f"{JUPITER_BASE}/swap/v1/quote?inputMint={mint}"
+               f"&outputMint={USDC_MINT}&amount={amount}&slippageBps=1000")
+        status, payload = self._get_json(url)
+        result: dict | None = None
+        if status == 200 and isinstance(payload, dict):
+            out = payload.get("outAmount")
+            impact = payload.get("priceImpactPct")
+            try:
+                impact_f = float(impact) if impact is not None else None
+            except (TypeError, ValueError):
+                impact_f = None
+            result = {"routable": bool(out and str(out) != "0"),
+                      "out_amount": str(out) if out is not None else None,
+                      "price_impact_pct": impact_f,
+                      "error_code": None}
+        elif status == 400 and isinstance(payload, dict) \
+                and payload.get("errorCode") == "NO_ROUTES_FOUND":
+            result = {"routable": False, "out_amount": None,
+                      "price_impact_pct": None,
                       "error_code": "NO_ROUTES_FOUND"}
         self._quote_cache[key] = result
         return result
