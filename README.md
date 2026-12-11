@@ -479,11 +479,11 @@ python3 web/server.py        # or: ./web/run.sh
   About (methodology, attribution, honest limits). The History
   panel also carries the watchlist and recent verdict changes.
 - Live app: https://verdict-watch.pages.dev (the app itself; a
-  Cloudflare Pages worker proxies every request to the Railway
+  Cloudflare Pages worker proxies every request to the hosted
   origin, so the address bar stays on the short domain). The
-  origin is https://verdict-production-7525f284.up.railway.app
-  (Railway, deployed from this repo; the same server serves the
-  web UI at `/` and the JSON API under `/api/*`). Checks run
+  origin URL is kept in a Cloudflare secret and is not published
+  here (Railway, deployed from this repo; the same server serves
+  the web UI at `/` and the JSON API under `/api/*`). Checks run
   live against public data in keyless mode; set
   `COINGECKO_API_KEY` and `COINGECKO_PLAN=pro` in the host
   environment to use the keyed CoinGecko endpoints. The Railway

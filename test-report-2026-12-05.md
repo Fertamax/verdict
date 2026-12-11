@@ -43,7 +43,7 @@ Modules with no dedicated test file: coingecko_client.py (exercised indirectly t
 ## 2. Blackbox testing (external view)
 
 Targets:
-- **Live:** https://verdict-production-7525f284.up.railway.app (public deployment)
+- **Live:** https://verdict-watch.pages.dev (public deployment; origin URL kept in a Cloudflare secret, not published here)
 - **Local:** current repository code served on 127.0.0.1:8799
 
 Build identification: the live deployment answered with **21 rules** per check; the local server answered with **29 rules**. The live deployment is one release behind the repository (auto-deploy is unavailable on the host; a manual update tap is pending). Both builds were tested as-is and results are reported per build.

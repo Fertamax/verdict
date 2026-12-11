@@ -1,14 +1,22 @@
 // Verdict front door: verdict-watch.pages.dev serves the live app
-// directly by proxying every request to the Railway origin.
+// directly by proxying every request to the origin.
+// The origin URL lives in the Cloudflare Pages secret VERDICT_ORIGIN
+// and is never written in this repo, so the origin stays private.
 // The visitor's address bar stays on verdict-watch.pages.dev.
 
-const ORIGIN = "https://verdict-production-7525f284.up.railway.app";
-const ORIGIN_HOST = "verdict-production-7525f284.up.railway.app";
-
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
+    const origin = env && env.VERDICT_ORIGIN;
+    if (!origin) {
+      return new Response(
+        "Verdict origin is not configured right now. Please retry in a moment.",
+        { status: 502, headers: { "content-type": "text/plain; charset=utf-8" } }
+      );
+    }
+    const originHost = new URL(origin).host;
+
     const url = new URL(request.url);
-    const target = ORIGIN + url.pathname + url.search;
+    const target = origin + url.pathname + url.search;
 
     const headers = new Headers(request.headers);
     headers.delete("host");
@@ -38,8 +46,8 @@ export default {
 
     // Keep any upstream redirect on this domain, never the origin host.
     const location = out.get("location");
-    if (location && location.includes(ORIGIN_HOST)) {
-      out.set("location", location.replace(ORIGIN, url.origin));
+    if (location && location.includes(originHost)) {
+      out.set("location", location.replace(origin, url.origin));
     }
 
     if (url.pathname.startsWith("/api/")) {
