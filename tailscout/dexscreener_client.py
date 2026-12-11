@@ -29,6 +29,7 @@ import json
 import http.client
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 
@@ -162,6 +163,38 @@ class DexScreenerClient:
                 break
         self._cache[mint] = result
         return result
+
+    def search(self, query: str) -> list[dict] | None:
+        """Pairs matching a free-text query (symbol resolution fallback).
+
+        Returns raw pair dicts or None on failure; never guessed.
+        """
+        url = (f"{DEXSCREENER_BASE}/latest/dex/search?q="
+               f"{urllib.parse.quote(query, safe='')}")
+        for attempt in range(self.retries):
+            self._throttle()
+            try:
+                req = urllib.request.Request(
+                    url, headers={"Accept": "application/json",
+                                  "User-Agent": USER_AGENT}, method="GET")
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                pairs = payload.get("pairs") if isinstance(payload, dict) else None
+                return pairs if isinstance(pairs, list) else []
+            except urllib.error.HTTPError as e:
+                self.last_error = f"DexScreener HTTP {e.code}"
+                if e.code == 429 and attempt < self.retries - 1:
+                    time.sleep(5 * (attempt + 1))
+                    continue
+                return None
+            except (urllib.error.URLError, TimeoutError, ValueError,
+                    OSError, http.client.HTTPException) as e:
+                self.last_error = f"DexScreener {type(e).__name__}: {e}"
+                if attempt < self.retries - 1:
+                    time.sleep(2 * (attempt + 1))
+                    continue
+                return None
+        return None
 
     def get(self, mint: str,
             pool_address: str | None) -> DexScreenerPool | None:

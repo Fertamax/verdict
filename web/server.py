@@ -471,13 +471,37 @@ def _dex_id(pool: dict) -> str | None:
     return data.get("id") or None
 
 
+_last_pools_error: str | None = None
+
+
 def _token_pools(mint: str) -> list[dict]:
-    """Pools for one token (CoinGecko path when keyed, else GT public)."""
-    if _client.use_coingecko:
-        data = _client._cg(f"/onchain/networks/solana/tokens/{mint}/pools")
-    else:
-        data = _client._gt(f"/networks/solana/tokens/{mint}/pools")
-    return data.get("data", [])
+    """Pools for one token (CoinGecko path when keyed, else GT public).
+
+    No single upstream failure can kill a check: a transient 404 or
+    truncated response (seen live on the GT token-pools endpoint) is
+    retried once, then the check proceeds with an empty pool list and
+    pool-dependent rules read UNKNOWN, with the failure recorded on
+    the entry as pools_error. A fake mint therefore returns 200 with
+    unknowns, never 502.
+    """
+    global _last_pools_error
+    _last_pools_error = None
+    for attempt in range(2):
+        try:
+            if _client.use_coingecko:
+                data = _client._cg(
+                    f"/onchain/networks/solana/tokens/{mint}/pools")
+            else:
+                data = _client._gt(
+                    f"/networks/solana/tokens/{mint}/pools")
+            _last_pools_error = None
+            return data.get("data", [])
+        except ApiError as e:
+            _last_pools_error = str(e)
+            if attempt == 0:
+                time.sleep(2)
+                continue
+            return []
 
 
 def _top_pool(pools: list[dict]) -> dict:
@@ -651,6 +675,44 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
     return entry
 
 
+def resolve_symbol(symbol: str) -> tuple[str | None, str | None]:
+    """Resolve a ticker symbol (BONK, WIF) to a Solana mint address.
+
+    Primary: Jupiter token search, exact symbol match, verified
+    tokens preferred. Fallback: DexScreener search, first pair whose
+    base token symbol matches exactly. Returns (mint, source) or
+    (None, None) when nothing matches. The resolved mint is shown
+    on the result so the resolution stays auditable.
+    """
+    clean = symbol.strip().upper()
+    if not clean or len(clean) > 20:
+        return None, None
+    try:
+        matches = _jupiter.search_symbol(clean)
+    except Exception:
+        matches = None
+    if matches:
+        exact = [m for m in matches
+                 if str(m.get("symbol") or "").upper() == clean
+                 and m.get("id")]
+        if exact:
+            verified = [m for m in exact if m.get("is_verified")]
+            pick = verified[0] if verified else exact[0]
+            return str(pick["id"]), "jupiter-search"
+    try:
+        ds = _dexscreener.search(clean)
+    except Exception:
+        ds = None
+    if ds:
+        for pair in ds:
+            base = (pair or {}).get("baseToken") or {}
+            if str(base.get("symbol") or "").upper() == clean:
+                addr = base.get("address")
+                if addr:
+                    return str(addr), "dexscreener-search"
+    return None, None
+
+
 def check_mint(mint: str) -> dict:
     """Full check for one mint: cache first, else live evaluation."""
     hit = db_cached(mint)
@@ -690,6 +752,10 @@ def check_mint(mint: str) -> dict:
         pools = _token_pools(mint)
         pool = _top_pool(pools)
         entry = evaluate_pool(pool, mint)
+        if _last_pools_error is not None:
+            entry["pools_error"] = (
+                "Pool list unavailable (" + _last_pools_error + "); "
+                "pool-dependent rules read unknown, never estimated.")
         memo_md = render_memo(entry)
         checked_at = db_store(entry, memo_md, source="check")
     return {
@@ -714,7 +780,21 @@ def trending() -> dict:
         payload["cached"] = True
         return payload
     with _eval_lock:
-        pools = _client.trending_pools()
+        try:
+            pools = _client.trending_pools()
+        except ApiError as e:
+            # Same degradation principle as _token_pools: a transient
+            # upstream failure returns an honest empty result, never
+            # a 502. The failure is not cached, so a retry can succeed.
+            return {"source": "trending pools on solana",
+                    "generated_at": datetime.now(timezone.utc).strftime(
+                        "%Y-%m-%d %H:%M:%S UTC"),
+                    "counts": {"pass": 0, "warn": 0, "fail": 0, "total": 0},
+                    "results": [],
+                    "error": ("Trending pools unavailable right now "
+                              f"({e}); retry in a moment."),
+                    "cached": False,
+                    "attribution": ATTRIBUTION}
         results = []
         for pool in pools:
             if len(results) >= TRENDING_LIMIT:
@@ -722,7 +802,10 @@ def trending() -> dict:
             addr = _base_token_address(pool)
             if not addr:
                 continue
-            entry = evaluate_pool(pool, addr)
+            try:
+                entry = evaluate_pool(pool, addr)
+            except Exception:
+                continue
             db_store(entry, render_memo(entry), source="trending")
             results.append(entry)
     payload = {
@@ -889,13 +972,22 @@ class Handler(BaseHTTPRequestHandler):
             elif route == "/logo.webp":
                 self._file(WEB_DIR / "logo.webp", "image/webp")
             elif route == "/api/check":
-                mint = (qs.get("mint") or [""])[0].strip()
-                if not MINT_RE.match(mint):
-                    self._json(400, {
-                        "error": "invalid mint address: expected a "
-                                 "base58 Solana address (32-44 chars)"})
-                    return
-                self._json(200, check_mint(mint))
+                query = (qs.get("mint") or [""])[0].strip()
+                if MINT_RE.match(query):
+                    self._json(200, check_mint(query))
+                else:
+                    mint, source = resolve_symbol(query)
+                    if mint is None:
+                        self._json(400, {
+                            "error": "no token found for "
+                                     f"'{query}': expected a base58 "
+                                     "Solana address (32-44 chars) or "
+                                     "a ticker symbol such as BONK"})
+                        return
+                    result = check_mint(mint)
+                    result["resolved_from"] = {
+                        "symbol": query.upper(), "source": source}
+                    self._json(200, result)
             elif route == "/api/chart":
                 mint = (qs.get("mint") or [""])[0].strip()
                 if not MINT_RE.match(mint):

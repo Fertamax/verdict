@@ -422,7 +422,7 @@
           <div class="check-box">
             <div class="check-row">
               <input id="mintInput" type="text" spellcheck="false" autocomplete="off"
-                     placeholder="Paste a Solana mint address" aria-label="Solana mint address">
+                     placeholder="Paste a Solana mint address or a symbol like BONK" aria-label="Solana mint address or symbol">
               <button class="primary" id="checkBtn" type="button">Get verdict</button>
             </div>
             <div class="chips">
@@ -985,7 +985,8 @@ function renderVerdict(data) {
         "<div><div class='verdict-big " + esc(verdict) + "'>" + esc(verdict.toUpperCase()) + "</div>" +
         "<div class='human-label " + esc(verdict) + "'>" + esc(HUMAN_LABEL[verdict] || "") + "</div></div>" +
         "<div><div class='verdict-sym'>" + esc(sym) + cachedBadge + "</div>" +
-        "<div class='mono muted'>" + esc(data.mint) + "</div></div>" +
+        "<div class='mono muted'>" + esc(data.mint) + "</div>" +
+        (data.resolved_from ? "<div class='mono muted'>Symbol " + esc(data.resolved_from.symbol) + " resolved to this mint via " + esc(data.resolved_from.source) + ".</div>" : "") + "</div>" +
       "</div>" +
       "<p class='plain-summary'>" + esc(plainSummary(verdict, c, data.critical_fails || [])) + "</p>" +
       "<div class='counts'>" + (c.pass ?? 0) + " pass, " + (c.warn ?? 0) + " warn, " + (c.fail ?? 0) + " fail, " + (c.unknown ?? 0) + " unknown of " + (c.total ?? 0) + " rules, checked " + esc(data.checked_at || "") + "</div>" +
@@ -1075,7 +1076,7 @@ async function runCheck(mint) {
   status.className = "status-line";
   status.textContent = "Running 31 rules against live data. This can take up to a minute.";
   const wakeTimer = setTimeout(() => {
-    status.textContent = "Server is waking up, first check can take a minute.";
+    status.textContent = "Still checking. The holder and wallet-cluster rules take longest; a full check can take up to about 90 seconds, and cached repeats are instant.";
   }, 5000);
   try {
     const res = await fetch("/api/check?mint=" + encodeURIComponent(mint));

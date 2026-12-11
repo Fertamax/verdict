@@ -228,3 +228,61 @@ died within hours, the expected trenches pattern). Check
 latency with cluster sampling: median about 90 seconds per
 token on public RPC (was 5-15 seconds without it); results
 are cached 15 minutes per mint.
+
+## Addendum: 2026-12-11 win-gap round (31-rule build + watchlist + MCP)
+
+Local server, keyless public RPC, 2026-12-11 02:00-02:20 UTC.
+496 automated tests pass (`python3 -m unittest discover -s tests`).
+
+Blackbox cases, all against the local server unless noted:
+
+- Health: GET /api/health 200 `{"ok": true}` in about 1s.
+- Fake mint `11111111111111111111111111111111`: HTTP 200 in
+  50s, verdict warn, 0 pass / 0 warn / 0 fail / 31 unknown,
+  `pools_error` recorded on the entry. Previously 502. The
+  pool-list call is retried once, then falls back to an empty
+  pool list; pool-dependent rules read unknown.
+- Symbol search: GET /api/check?mint=BONK 200 in 74s, verdict
+  warn, 14 pass / 4 warn / 3 fail / 10 unknown, resolved via
+  `jupiter-search`, resolved mint shown on the result card.
+- Unknown symbol: GET /api/check?mint=NOSUCHTICKERXYZ 400 with
+  a message naming symbols as an accepted input. Empty input
+  400 the same way. Note: `ZZZ` resolves to a real token via
+  Jupiter search (mint 5sP7...pump) and returns a real FAIL,
+  which is correct resolution, not an error.
+- Trending: 200, 5 results (TWO warn, QEPE warn, bob fail,
+  PINO warn, CLAUDIA warn) in 232s on this network; two cached
+  repeats 200 in under 0.01s. An earlier attempt on the same
+  network failed upstream with IncompleteRead and returned 200
+  with an honest empty result and error note instead of a 502;
+  the live public site returned the same 5 tokens in 28s.
+- Watchlist: POST /api/watch 201 (BONK, baseline warn from the
+  stored check), GET /api/watch 200, GET /api/alerts 200
+  (empty), DELETE /api/watch 200. Telegram disabled
+  (`telegram_enabled: false`).
+- History: GET /api/history 200, 3 rows. Chart: 200 with 0
+  candles on this run (GT OHLCV unreachable from this network;
+  honest empty state, not fabricated prices).
+- MCP server: `python3 -m tailscout.mcp_server` stdio,
+  initialize returns protocol 2024-11-05, tools/list returns
+  check_token, trending, watchlist, history. Protocol tests
+  (unknown tool, unknown method, parse error, notification
+  silence) pass in `tests/test_pools_guard_symbol_mcp.py`.
+- Waiting message: the Check panel no longer says "Server is
+  waking up". After 5s it reads "Still checking. The holder
+  and wallet-cluster rules take longest; a full check can take
+  up to about 90 seconds, and cached repeats are instant."
+- Screenshots re-captured on this build (desktop, Camofox):
+  Check (BONK typed as a symbol, WARN), Trending (5 cards),
+  History (shortened mints), About. In
+  `sample_output/readme_screenshots_2026-12-11/`, four of them
+  embedded in the README Screenshots section.
+- Pages worker note: `web_preview/_worker.js` already passes
+  the origin status and JSON body through unchanged, so no
+  worker change was needed for the 502 fix; the generic
+  Cloudflare 502 page only appears when the origin itself is
+  unreachable.
+- Symbol fallback note: the DexScreener search fallback is
+  used when Jupiter returns no exact match; CoinGecko search
+  was not used because it returns coin ids, not Solana mints,
+  and would need a second call per candidate.

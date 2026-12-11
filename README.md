@@ -11,34 +11,31 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 31-rule engine, with 484
+brief, and a web app all run on the same 31-rule engine, with 496
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 16 Dec 2026 06:59 WIB).
 Not submitted yet.
 
 ## Screenshots
 
-Captured 2026-12-05 (A2 verdict calibration, holders panel,
-detailed unknown explanations; the engine has since grown to 31
-rules, see the rules section). The
-full desktop and mobile set is in
-`sample_output/readme_screenshots_v2_2026-12-05/`.
+Captured 2026-12-11 on the 31-rule build (pool-list guard, symbol
+search, watchlist alerts, MCP server). The full desktop set is in
+`sample_output/readme_screenshots_2026-12-11/`.
 
-A passing check. RAY passes with no trap-class flags found, and
-every figure carries its source. A pass is not a safety
-guarantee.
+Typing a symbol works. BONK resolves to its mint through Jupiter
+search, shown on the result, and warns with 14 pass, 4 warn,
+3 fail, 10 unknown of 31 rules.
 
-![Check panel showing a PASS verdict for RAY](docs/screenshots/check-pass-ray.png)
-
-A failing check with reasons. QI fails because the creator
-bought 79.3% at launch and now holds 0%, with the rule result
-and a plain language note on screen.
-
-![Rule results showing a FAIL for QI with reasons](docs/screenshots/check-fail-qi-rules.png)
+![Check panel showing a WARN verdict for BONK typed as a symbol](docs/screenshots/check-bonk-warn.png)
 
 Trending pools screened through the same rules.
 
 ![Trending panel with screened pools](docs/screenshots/trending.png)
+
+History with shortened mints and recent verdicts; the Watch button
+on a check result adds the token to the watchlist in this panel.
+
+![History panel with recent verdicts](docs/screenshots/history.png)
 
 The About panel states the method and the honest limits.
 
@@ -445,9 +442,25 @@ python3 web/server.py        # or: ./web/run.sh
 - `web/server.py` endpoints: `GET /` (the page),
   `GET /api/check?mint=<address>` (full evaluation for one token:
   verdict JSON, per-rule results with source labels, and the
-  markdown memo), `GET /api/trending` (scout trending pools,
+  markdown memo; a ticker symbol such as `BONK` is accepted too
+  and resolved to its mint through Jupiter search with a
+  DexScreener fallback, and the resolved mint is shown on the
+  result), `GET /api/trending` (scout trending pools,
   limit 5, cached 5 minutes), `GET /api/history` (recent checks),
   `GET /api/health`.
+- MCP server: `python3 -m tailscout.mcp_server` speaks MCP over
+  stdio (JSON-RPC 2.0) with four tools: `check_token`
+  (mint address or symbol), `trending`, `watchlist`, and
+  `history`. It is a thin wrapper over the same engine and web
+  functions, so an agent in Claude Code, Cursor, or Codex can
+  call Verdict directly with no new rules or data sources.
+- Degradation: no single upstream failure can kill a check. The
+  pool-list call is retried once and then falls back to an empty
+  pool list, with pool-dependent rules reading unknown and the
+  failure recorded on the entry (`pools_error`); a token with no
+  pools returns 200 with 31 unknowns, never a 502. Trending
+  degrades the same way (empty results with an honest error
+  note, never cached as a failure).
 - `web/verdict.db` (SQLite) stores every check: mint, symbol,
   verdict, rule-count summary, memo markdown, full entry JSON,
   source (`check` or `trending`), and UTC timestamp. A repeat check
@@ -489,8 +502,10 @@ python3 web/server.py        # or: ./web/run.sh
   environment to use the keyed CoinGecko endpoints. The Railway
   trial keeps the service always on through the judging window;
   on the free plan after the trial the service may sleep after
-  5 to 10 idle minutes and wake on the next request, and the
-  Check panel says so when the first request is slow.
+  5 to 10 idle minutes and wake on the next request. A full check
+  runs 31 rules including sampled wallet-cluster reads and can
+  take up to about 90 seconds on a cold start; the Check panel
+  says so while it runs, and cached repeats are instant.
 - History on ephemeral hosts: ephemeral storage wipes
   `verdict.db` on redeploy, so on boot an empty checks table is seeded
   from the saved 2026-12-04 live-run history in
@@ -718,7 +733,7 @@ financial advice.
 
 ## Testing
 
-484 automated tests pass (`python3 -m unittest discover -s tests`),
+496 automated tests pass (`python3 -m unittest discover -s tests`),
 including `tests/test_a2_calibration.py` for the A2 aggregation,
 gates, demotions, and holder cohort split,
 `tests/test_unknown_explanations.py` for the detailed unknown
@@ -729,14 +744,18 @@ classification (including the pinned rule that it never changes
 a verdict), `tests/test_exchange_wallets.py` for the curated
 exchange-wallet labels, `tests/test_wallet_cluster.py` for
 the bounded wallet-age and first-funder sampling behind rules
-30-31, and `tests/test_watchlist.py` for watchlist CRUD,
-verdict-change detection, and Telegram gating.
+30-31, `tests/test_watchlist.py` for watchlist CRUD,
+verdict-change detection, and Telegram gating, and
+`tests/test_pools_guard_symbol_mcp.py` for the pool-list
+degradation guard, symbol search, and the MCP server.
 A formal whitebox and blackbox test report from 2026-12-05, with
 per-case expected versus actual results against the live site,
 is in [test-report-2026-12-05.md](test-report-2026-12-05.md)
 (addenda cover the A2 calibration and the 2026-12-06
 strengthening round: launch-time validation, hidden-wallet
-rules 30-31, curated exchange labels). The launch-time
+rules 30-31, curated exchange labels, plus the 2026-12-11
+win-gap round: pool-list guard, symbol search, MCP server,
+trending guard). The launch-time
 validation study itself is in
 [launch-time-validation-2026-12-06.md](launch-time-validation-2026-12-06.md).
 
