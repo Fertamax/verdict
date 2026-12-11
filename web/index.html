@@ -989,6 +989,7 @@ function renderVerdict(data) {
         (data.resolved_from ? "<div class='mono muted'>Symbol " + esc(data.resolved_from.symbol) + " resolved to this mint via " + esc(data.resolved_from.source) + ".</div>" : "") + "</div>" +
       "</div>" +
       "<p class='plain-summary'>" + esc(plainSummary(verdict, c, data.critical_fails || [])) + "</p>" +
+      ((e.upstream_error || e.pools_error) ? "<p class='plain-summary'>" + esc(e.upstream_error || e.pools_error) + "</p>" : "") +
       "<div class='counts'>" + (c.pass ?? 0) + " pass, " + (c.warn ?? 0) + " warn, " + (c.fail ?? 0) + " fail, " + (c.unknown ?? 0) + " unknown of " + (c.total ?? 0) + " rules, checked " + esc(data.checked_at || "") + "</div>" +
       "<div class='watch-row'><button class='watch-btn' type='button' data-watch-mint='" + esc(data.mint) + "' data-watch-label='" + esc(sym) + "'>Watch this token</button>" +
       "<span class='watch-status'>Re-checked every 15 minutes. An alert is recorded if the verdict changes.</span></div>" +
@@ -1038,7 +1039,7 @@ async function loadChart(mint) {
   try {
     const res = await fetch("/api/chart?mint=" + encodeURIComponent(mint));
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    if (!res.ok || data.error) throw new Error(data.error || ("HTTP " + res.status));
     const candles = data.candles || [];
     if (!candles.length) {
       note.textContent = "Source: GeckoTerminal";
@@ -1080,8 +1081,13 @@ async function runCheck(mint) {
   }, 5000);
   try {
     const res = await fetch("/api/check?mint=" + encodeURIComponent(mint));
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    let data;
+    try {
+      data = await res.json();
+    } catch (parseErr) {
+      throw new Error("server returned an unreadable response (HTTP " + res.status + "); retry in a moment");
+    }
+    if (!res.ok || data.error) throw new Error(data.error || ("HTTP " + res.status));
     renderVerdict(data);
     loadChart(mint);
     status.textContent = data.cached
@@ -1127,7 +1133,7 @@ async function loadTrending() {
   try {
     const res = await fetch("/api/trending");
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    if (!res.ok || data.error) throw new Error(data.error || ("HTTP " + res.status));
     const c = data.counts || {};
     status.textContent = "Evaluated " + (c.total || 0) + ": " + (c.pass || 0) + " pass, " + (c.warn || 0) + " warn, " + (c.fail || 0) + " fail, " + (data.generated_at || "") + (data.cached ? " (cached)" : "");
     wrap.innerHTML = (data.results || []).map((e) => {
@@ -1162,7 +1168,7 @@ async function loadHistory() {
   try {
     const res = await fetch("/api/history?limit=25");
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    if (!res.ok || data.error) throw new Error(data.error || ("HTTP " + res.status));
     const rows = data.checks || [];
     body.innerHTML = rows.map((r) =>
       "<tr class='hrow' data-mint='" + esc(r.mint) + "'>" +
@@ -1197,7 +1203,8 @@ async function loadWatchlist() {
       fetch("/api/watch"), fetch("/api/alerts?limit=25")]);
     const wData = await wRes.json();
     const aData = await aRes.json();
-    if (!wRes.ok) throw new Error(wData.error || ("HTTP " + wRes.status));
+    if (!wRes.ok || wData.error) throw new Error(wData.error || ("HTTP " + wRes.status));
+    if (!aRes.ok || (aData && aData.error)) throw new Error((aData && aData.error) || ("HTTP " + aRes.status));
     const rows = wData.watchlist || [];
     list.innerHTML = rows.map((r) =>
       "<div class='watch-item'>" +
@@ -1240,7 +1247,7 @@ document.addEventListener("click", async (e) => {
                                label: watchBtn.dataset.watchLabel })
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+      if (!res.ok || data.error) throw new Error(data.error || ("HTTP " + res.status));
       watchBtn.textContent = "Watching";
       const status = watchBtn.parentElement.querySelector(".watch-status");
       if (status) status.textContent =
@@ -1261,7 +1268,7 @@ document.addEventListener("click", async (e) => {
         "/api/watch?mint=" + encodeURIComponent(removeBtn.dataset.removeMint),
         { method: "DELETE" });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+      if (!res.ok || data.error) throw new Error(data.error || ("HTTP " + res.status));
       loadWatchlist();
     } catch (err) {
       removeBtn.disabled = false;

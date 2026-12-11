@@ -713,6 +713,32 @@ def resolve_symbol(symbol: str) -> tuple[str | None, str | None]:
     return None, None
 
 
+def _degraded_entry(mint: str, upstream_error: str) -> dict:
+    """All-unknown entry when every upstream source fails.
+
+    Used when evaluate_pool raises ApiError (e.g. a 429 rate
+    limit on the token-info call, which the per-call guards
+    cannot catch because it happens inside evaluate_pool).
+    Every rule reads unknown with its own explanation, the
+    verdict is warn (31 unknowns exceed the pass budget), and
+    the failure is named on the entry so a reader can tell
+    this is degraded data, never a real verdict. The entry is
+    not stored, so a retry re-evaluates live instead of
+    serving a cached failure.
+    """
+    entry = evaluate({}, {}).to_dict()
+    entry["token"] = mint
+    entry["symbol"] = None
+    entry["token_type"] = classify_entry_inputs(
+        info={}, jupiter=None, cg_categories=None,
+        pool_created_at=None)
+    entry["sources"] = {}
+    entry["upstream_error"] = (
+        "Live check unavailable (" + upstream_error + "); "
+        "all rules read unknown, never estimated. Retry in a moment.")
+    return entry
+
+
 def check_mint(mint: str) -> dict:
     """Full check for one mint: cache first, else live evaluation."""
     hit = db_cached(mint)
@@ -751,13 +777,40 @@ def check_mint(mint: str) -> dict:
             }
         pools = _token_pools(mint)
         pool = _top_pool(pools)
-        entry = evaluate_pool(pool, mint)
+        # Defense in depth: any upstream ApiError escaping
+        # evaluate_pool (a 429 on token info, a 5xx on any call
+        # the per-client guards miss) is retried once after a
+        # short backoff, then degrades to an honest all-unknown
+        # 200 instead of a 502 that kills the check. This is
+        # what the live PYUSD 429 hit before this guard existed:
+        # the old build had no pool guard and the ApiError
+        # reached do_GET, which answered 502.
+        entry = None
+        degraded = False
+        last_error: str | None = None
+        for attempt in range(2):
+            try:
+                entry = evaluate_pool(pool, mint)
+                break
+            except ApiError as e:
+                last_error = str(e)
+                if attempt == 0:
+                    time.sleep(2)
+                    continue
+                entry = _degraded_entry(mint, last_error)
+                degraded = True
         if _last_pools_error is not None:
             entry["pools_error"] = (
                 "Pool list unavailable (" + _last_pools_error + "); "
                 "pool-dependent rules read unknown, never estimated.")
         memo_md = render_memo(entry)
-        checked_at = db_store(entry, memo_md, source="check")
+        if degraded:
+            # Never cache a failure: a retry must re-evaluate
+            # live instead of serving the degraded entry.
+            checked_at = datetime.now(timezone.utc).strftime(
+                "%Y-%m-%d %H:%M:%S UTC")
+        else:
+            checked_at = db_store(entry, memo_md, source="check")
     return {
         "mint": mint,
         "symbol": entry.get("symbol"),
