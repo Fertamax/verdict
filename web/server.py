@@ -100,6 +100,9 @@ _cluster_client = WalletClusterClient(min_interval=1.0)
 _eval_lock = threading.Lock()
 _db_lock = threading.Lock()
 _trending_cache: dict = {"at": 0.0, "payload": None}
+_trending_lock = threading.Lock()
+_trending_refreshing = False
+_trending_stop = threading.Event()
 _chart_cache: dict = {}  # mint -> {"at": monotonic, "payload": dict}
 
 
@@ -944,43 +947,45 @@ def compare_tokens(inputs, check_fn=None, resolve_fn=None) -> dict:
             "attribution": ATTRIBUTION}
 
 
-def trending() -> dict:
-    now = time.monotonic()
-    if (_trending_cache["payload"] is not None
-            and now - _trending_cache["at"] < TRENDING_CACHE_SECONDS):
-        payload = dict(_trending_cache["payload"])
-        payload["cached"] = True
-        return payload
-    with _eval_lock:
+def _compute_trending() -> dict:
+    """Evaluate trending pools once. Slow (serial per-token checks),
+    so it only ever runs in the background refresh thread, never on
+    a request path. Returns an honest payload; never raises.
+
+    The evaluation lock is held per token, not for the whole run,
+    so a live user check can interleave between tokens instead of
+    waiting minutes behind one trending refresh.
+    """
+    try:
+        pools = _client.trending_pools()
+    except ApiError as e:
+        # Same degradation principle as _token_pools: a transient
+        # upstream failure returns an honest empty result, never
+        # a 502. The failure is not cached, so a retry can succeed.
+        return {"source": "trending pools on solana",
+                "generated_at": datetime.now(timezone.utc).strftime(
+                    "%Y-%m-%d %H:%M:%S UTC"),
+                "counts": {"pass": 0, "warn": 0, "fail": 0, "total": 0},
+                "results": [],
+                "error": ("Trending pools unavailable right now "
+                          f"({e}); retry in a moment."),
+                "cached": False,
+                "attribution": ATTRIBUTION}
+    results = []
+    for pool in pools:
+        if len(results) >= TRENDING_LIMIT:
+            break
+        addr = _base_token_address(pool)
+        if not addr:
+            continue
         try:
-            pools = _client.trending_pools()
-        except ApiError as e:
-            # Same degradation principle as _token_pools: a transient
-            # upstream failure returns an honest empty result, never
-            # a 502. The failure is not cached, so a retry can succeed.
-            return {"source": "trending pools on solana",
-                    "generated_at": datetime.now(timezone.utc).strftime(
-                        "%Y-%m-%d %H:%M:%S UTC"),
-                    "counts": {"pass": 0, "warn": 0, "fail": 0, "total": 0},
-                    "results": [],
-                    "error": ("Trending pools unavailable right now "
-                              f"({e}); retry in a moment."),
-                    "cached": False,
-                    "attribution": ATTRIBUTION}
-        results = []
-        for pool in pools:
-            if len(results) >= TRENDING_LIMIT:
-                break
-            addr = _base_token_address(pool)
-            if not addr:
-                continue
-            try:
+            with _eval_lock:
                 entry = evaluate_pool(pool, addr)
-            except Exception:
-                continue
-            db_store(entry, render_memo(entry), source="trending")
-            results.append(entry)
-    payload = {
+        except Exception:
+            continue
+        db_store(entry, render_memo(entry), source="trending")
+        results.append(entry)
+    return {
         "source": "trending pools on solana",
         "generated_at": datetime.now(timezone.utc).strftime(
             "%Y-%m-%d %H:%M:%S UTC"),
@@ -994,9 +999,92 @@ def trending() -> dict:
         "cached": False,
         "attribution": ATTRIBUTION,
     }
-    _trending_cache["at"] = time.monotonic()
-    _trending_cache["payload"] = payload
-    return payload
+
+
+def _refresh_trending_once() -> None:
+    """Run one background refresh. A failed refresh keeps the last
+    good snapshot, so a transient upstream failure never wipes the
+    panel. Concurrent refreshes are skipped, never stacked."""
+    global _trending_refreshing
+    with _trending_lock:
+        if _trending_refreshing:
+            return
+        _trending_refreshing = True
+    try:
+        payload = _compute_trending()
+        if payload.get("results"):
+            with _trending_lock:
+                _trending_cache["at"] = time.monotonic()
+                _trending_cache["payload"] = payload
+    except Exception:
+        pass
+    finally:
+        with _trending_lock:
+            _trending_refreshing = False
+
+
+def _trending_loop(interval: float) -> None:
+    """Refresh immediately at boot, then every interval."""
+    while not _trending_stop.is_set():
+        try:
+            _refresh_trending_once()
+        except Exception:
+            pass
+        if _trending_stop.wait(interval):
+            break
+
+
+def start_trending_refresh(interval: float | None = None
+                           ) -> threading.Thread | None:
+    """Start the trending background refresh thread.
+
+    Interval from TRENDING_REFRESH_SECONDS (default 5 minutes, the
+    snapshot window); set it to 0 to disable background refresh.
+    The first scan runs at boot in the background, so the first
+    request never waits for it.
+    """
+    if interval is None:
+        try:
+            interval = float(os.environ.get(
+                "TRENDING_REFRESH_SECONDS", TRENDING_CACHE_SECONDS))
+        except ValueError:
+            interval = TRENDING_CACHE_SECONDS
+    if interval <= 0:
+        return None
+    thread = threading.Thread(
+        target=_trending_loop, args=(interval,),
+        name="verdict-trending-refresh", daemon=True)
+    thread.start()
+    return thread
+
+
+def trending() -> dict:
+    """Return the last completed trending snapshot, instantly.
+
+    Evaluating five tokens serially takes minutes, longer than the
+    ~100s edge timeout, so the request path never evaluates. It
+    serves the background snapshot (marked cached, with its
+    generated_at) or, before the first scan completes, an honest
+    empty result with a note, never a hanging request.
+    """
+    with _trending_lock:
+        payload = _trending_cache["payload"]
+        refreshing = _trending_refreshing
+    if payload is not None:
+        out = dict(payload)
+        out["cached"] = True
+        return out
+    return {
+        "source": "trending pools on solana",
+        "generated_at": None,
+        "counts": {"pass": 0, "warn": 0, "fail": 0, "total": 0},
+        "results": [],
+        "note": ("First trending scan is still running in the "
+                 "background; try again in a minute."),
+        "refreshing": refreshing,
+        "cached": False,
+        "attribution": ATTRIBUTION,
+    }
 
 
 def chart(mint: str) -> dict:
@@ -1299,6 +1387,7 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> int:
     db_init()
     start_monitor()
+    start_trending_refresh()
     port = int(os.environ.get("PORT", "8765"))
     host = os.environ.get("HOST", "127.0.0.1")
     server = ThreadingHTTPServer((host, port), Handler)

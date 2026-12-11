@@ -137,7 +137,7 @@ class TestTrendingDegrade(DegradeTestBase):
                           return_value=[pool]):
             with patch.object(server, "evaluate_pool",
                               side_effect=ApiError(429, "rate limited")):
-                payload = server.trending()
+                payload = server._compute_trending()
         self.assertEqual(payload["results"], [])
         self.assertEqual(payload["counts"]["total"], 0)
         self.assertNotIn("error", payload)
@@ -147,7 +147,7 @@ class TestTrendingDegrade(DegradeTestBase):
         server._trending_cache["at"] = 0.0
         with patch.object(server._client, "trending_pools",
                           side_effect=ApiError(429, "rate limited")):
-            payload = server.trending()
+            payload = server._compute_trending()
         self.assertEqual(payload["results"], [])
         self.assertIn("unavailable", payload["error"])
 

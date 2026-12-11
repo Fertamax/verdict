@@ -142,40 +142,45 @@ class TestCacheWindows(unittest.TestCase):
         self.assertEqual(server.CHART_CACHE_SECONDS, 5 * 60)
 
 
-class TestTrendingCacheBehavior(unittest.TestCase):
-    """Second trending call inside the window serves the cached payload."""
+class TestTrendingSnapshotBehavior(unittest.TestCase):
+    """trending() serves the background snapshot instantly; it never
+    evaluates on the request path."""
 
     def setUp(self):
-        import time
-        self._time = time
         self._saved = dict(server._trending_cache)
+        self._saved_refreshing = server._trending_refreshing
         server._trending_cache["at"] = 0.0
         server._trending_cache["payload"] = None
+        server._trending_refreshing = False
 
     def tearDown(self):
         server._trending_cache.update(self._saved)
+        server._trending_refreshing = self._saved_refreshing
 
-    def test_cache_hit_within_window(self):
+    def test_snapshot_served_cached_without_evaluating(self):
         from unittest.mock import patch
+        payload = {"results": [{"verdict": "warn"}],
+                   "generated_at": "2026-12-11 10:00:00 UTC",
+                   "cached": False}
         with patch.object(server._client, "trending_pools",
                           return_value=[]) as pools:
+            server._trending_cache["payload"] = payload
             first = server.trending()
             second = server.trending()
-        self.assertFalse(first["cached"])
+        self.assertTrue(first["cached"])
         self.assertTrue(second["cached"])
-        pools.assert_called_once()
+        self.assertEqual(first["generated_at"],
+                         "2026-12-11 10:00:00 UTC")
+        pools.assert_not_called()
 
-    def test_cache_expires_after_window(self):
+    def test_no_snapshot_returns_empty_note_without_evaluating(self):
         from unittest.mock import patch
-        with patch.object(server._client, "trending_pools",
-                          return_value=[]) as pools:
-            server.trending()
-            server._trending_cache["at"] = (
-                self._time.monotonic()
-                - server.TRENDING_CACHE_SECONDS - 1)
-            again = server.trending()
-        self.assertFalse(again["cached"])
-        self.assertEqual(pools.call_count, 2)
+        with patch.object(server, "_compute_trending",
+                          side_effect=AssertionError("must not run")):
+            out = server.trending()
+        self.assertEqual(out["results"], [])
+        self.assertFalse(out["cached"])
+        self.assertIn("note", out)
 
 
 if __name__ == "__main__":

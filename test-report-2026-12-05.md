@@ -334,3 +334,20 @@ built on the 31-rule build; no rule changed, no re-calibration.
   exit depth unknown, never estimated); the degraded path is
   itself the tested behavior. The Railway origin needs one
   Check for updates tap to serve this build.
+
+## Addendum 2026-12-11: trending background snapshot
+
+Trending evaluated five tokens serially on the request path
+(20-90s each), so a cold request took over 120s and died with a
+Cloudflare 524. `/api/trending` now serves the last completed
+snapshot instantly from a background refresh thread (every five
+minutes, first scan at boot); before the first scan completes it
+returns 200 with an empty result and an honest note, never a
+hanging request. A failed refresh keeps the last good snapshot.
+The evaluation lock is held per token during a refresh, so a live
+user check interleaves instead of waiting behind it. The panel
+copy now states the snapshot refreshes in the background. Local
+validation: `/api/trending` answered 200 in ~1ms with the
+first-scan note, twice in a row; inline JS passes `node --check`.
+10 new tests in `tests/test_trending_snapshot.py`; 541 automated
+tests pass (`python3 -m unittest discover -s tests`).

@@ -429,7 +429,7 @@
             <a class="showcase-stat" href="#rules"><b>31</b> fixed rules</a>
             <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/backtest-2026-12-05.md" target="_blank" rel="noopener"><b>10/10</b> known rugs caught</a>
             <a class="showcase-stat" href="#about"><b>0</b> invented figures</a>
-            <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/test-report-2026-12-05.md" target="_blank" rel="noopener"><b>531</b> automated tests</a>
+            <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/test-report-2026-12-05.md" target="_blank" rel="noopener"><b>541</b> automated tests</a>
             <span class="showcase-presets"><span class="small muted">Try a pass, a warn, a fail:</span>
               <button class="chip" type="button" data-mint="9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump">Fartcoin</button>
               <button class="chip" type="button" data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</button>
@@ -495,7 +495,7 @@
         <section class="panel" id="trending">
           <div class="kicker">Live scout</div>
           <h2>Trending pools, screened.</h2>
-          <p class="lead">The five most active Solana pools right now, run through the same 31 rules. Tap any card to open its full memo.</p>
+          <p class="lead">The five most active Solana pools right now, run through the same 31 rules. The snapshot refreshes in the background every five minutes, so the panel opens instantly. Tap any card to open its full memo.</p>
           <div style="margin-top:20px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
             <button class="ghost" id="trendingBtn" type="button">Refresh trending</button>
             <span class="small muted" id="trendingStatus"></span>
@@ -1265,11 +1265,21 @@ function firstReason(entry, statuses) {
 let trendingLoaded = false;
 async function loadTrending() {
   const status = $("trendingStatus"), wrap = $("trendingCards");
-  status.textContent = "Scouting trending pools...";
+  status.textContent = "Loading trending snapshot...";
   try {
     const res = await fetch("/api/trending");
     const data = await res.json();
-    if (!res.ok || data.error) throw new Error(data.error || ("HTTP " + res.status));
+    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    if (data.error) {
+      status.textContent = "Trending unavailable: " + data.error;
+      wrap.innerHTML = "";
+      return;
+    }
+    if (!(data.results || []).length) {
+      status.textContent = data.note || "No trending pools right now.";
+      wrap.innerHTML = "";
+      return;
+    }
     const c = data.counts || {};
     status.textContent = "Evaluated " + (c.total || 0) + ": " + (c.pass || 0) + " pass, " + (c.warn || 0) + " warn, " + (c.fail || 0) + " fail, " + (data.generated_at || "") + (data.cached ? " (cached)" : "");
     wrap.innerHTML = (data.results || []).map((e) => {

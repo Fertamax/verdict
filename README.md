@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 31-rule engine, with 531
+brief, and a web app all run on the same 31-rule engine, with 541
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 16 Dec 2026 06:59 WIB).
 Not submitted yet.
@@ -479,7 +479,14 @@ python3 web/server.py        # or: ./web/run.sh
   failure recorded on the entry (`pools_error`); a token with no
   pools returns 200 with 31 unknowns, never a 502. Trending
   degrades the same way (empty results with an honest error
-  note, never cached as a failure).
+  note, never cached as a failure). Trending never evaluates on
+  the request path: a background thread refreshes the five-token
+  snapshot every five minutes (`TRENDING_REFRESH_SECONDS`, 0
+  disables it), and `GET /api/trending` serves the last completed
+  snapshot instantly, or an honest empty note before the first
+  scan finishes. The evaluation lock is held per token during a
+  refresh, so a live user check interleaves instead of waiting
+  behind it.
 - `web/verdict.db` (SQLite) stores every check: mint, symbol,
   verdict, rule-count summary, memo markdown, full entry JSON,
   source (`check` or `trending`), and UTC timestamp. A repeat check
@@ -753,7 +760,7 @@ financial advice.
 
 ## Testing
 
-531 automated tests pass (`python3 -m unittest discover -s tests`),
+541 automated tests pass (`python3 -m unittest discover -s tests`),
 including `tests/test_a2_calibration.py` for the A2 aggregation,
 gates, demotions, and holder cohort split,
 `tests/test_unknown_explanations.py` for the detailed unknown

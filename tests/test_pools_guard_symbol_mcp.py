@@ -54,7 +54,7 @@ class TestTrendingGuard(unittest.TestCase):
                           side_effect=ApiError(0, "IncompleteRead")):
             server._trending_cache["payload"] = None
             server._trending_cache["at"] = 0.0
-            payload = server.trending()
+            payload = server._compute_trending()
         self.assertEqual(payload["results"], [])
         self.assertIn("unavailable", payload["error"])
         self.assertIsNone(server._trending_cache["payload"])
