@@ -60,6 +60,7 @@ WEB_DIR = Path(__file__).resolve().parent
 ROOT = WEB_DIR.parent
 sys.path.insert(0, str(ROOT))
 
+from tailscout.audit_card import audit_card  # noqa: E402
 from tailscout.chart_client import fetch_ohlcv  # noqa: E402
 from tailscout.citations import citations_for, pre_trade_guard, source_links  # noqa: E402
 from tailscout.coingecko_client import ApiError, TailScoutClient  # noqa: E402
@@ -855,11 +856,11 @@ def _check_mint_inner(mint: str) -> dict:
 
 
 def check_mint(mint: str) -> dict:
-    """Full check plus clickable citations and the pre-trade guard.
+    """Full check plus citations, guard, and the audit card.
 
-    Citations and the guard are computed from the entry on every
-    return, cached or live, so older stored entries gain links
-    without a re-check. Neither feeds the verdict.
+    All three are computed from the entry on every return,
+    cached or live, so older stored entries gain them without
+    a re-check. None of them feeds the verdict.
     """
     result = _check_mint_inner(mint)
     entry = result.get("entry") or {}
@@ -867,6 +868,7 @@ def check_mint(mint: str) -> dict:
     result["source_links"] = source_links(entry)
     result["pre_trade_guard"] = pre_trade_guard(
         entry, result.get("counts"))
+    result["audit_card"] = audit_card(entry, result.get("counts"))
     return result
 
 

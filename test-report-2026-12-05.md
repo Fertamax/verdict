@@ -383,4 +383,12 @@ check pipeline. 15 new tests in
 tests/test_citations_guard_warmup.py. One older wallet-cluster
 test was made date independent (its fixture used a fixed date
 while the client ages wallets against the real clock).
-566 automated tests pass (`python3 -m unittest discover tests`).
+578 automated tests pass (`python3 -m unittest discover tests`).
+
+Addendum 2026-12-14, compact audit card: a compact card at the
+top of every check result with the key figures from the same
+entry, at most three top warnings, quick links reusing the
+citations, and a Copy summary button with Telegram-ready plain
+text. Sniped share comes from the launch-window reconstruction
+or reads unknown with the reason. Covered by 12 tests in
+tests/test_audit_card.py. Full suite 578 tests, all passing.

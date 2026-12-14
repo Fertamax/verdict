@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 31-rule engine, with 566
+brief, and a web app all run on the same 31-rule engine, with 578
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 16 Dec 2026 06:59 WIB).
 Not submitted yet.
@@ -479,6 +479,16 @@ python3 web/server.py        # or: ./web/run.sh
   PASS says no trap-class flags were found and that this is not
   a safety guarantee. Warning only: Verdict never executes a
   transaction and never connects a wallet.
+- Compact audit card: every check result opens with a compact
+  card above the 31 rules. Token, verdict, price, then liquidity,
+  24h volume, holders, pool age, top-10 holders outside pools,
+  dev balance, LP locked, and sniped share at launch from the
+  launch-window reconstruction. At most three top warnings in
+  plain words, a quick-link row (DexScreener, GeckoTerminal,
+  RugCheck, Solscan, Jupiter), and a Copy summary button that
+  copies a plain-text summary for pasting into Telegram. A
+  figure the check could not read shows unknown with the
+  reason, never an estimate. Readout only, never a rule.
 - Cache warm-up: on boot, a background thread pre-checks BONK,
   RAY, WIF, POPCAT, and Fartcoin serially through the normal
   check pipeline, so the first judge check is a cache hit.
@@ -783,7 +793,7 @@ financial advice.
 
 ## Testing
 
-566 automated tests pass (`python3 -m unittest discover -s tests`),
+578 automated tests pass (`python3 -m unittest discover -s tests`),
 including `tests/test_a2_calibration.py` for the A2 aggregation,
 gates, demotions, and holder cohort split,
 `tests/test_unknown_explanations.py` for the detailed unknown
@@ -799,7 +809,9 @@ verdict-change detection, and Telegram gating, and
 `tests/test_pools_guard_symbol_mcp.py` for the pool-list
 degradation guard, symbol search, and the MCP server, and
 `tests/test_compare_exit_showcase.py` for compare mode, the
-exit-depth readout, and the showcase strip.
+exit-depth readout, and the showcase strip, and
+`tests/test_audit_card.py` for the compact audit card and its
+Telegram copy summary.
 A formal whitebox and blackbox test report from 2026-12-05, with
 per-case expected versus actual results against the live site,
 is in [test-report-2026-12-05.md](test-report-2026-12-05.md)

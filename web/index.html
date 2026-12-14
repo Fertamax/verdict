@@ -288,6 +288,34 @@
   td.src { color: var(--muted); white-space: nowrap; font-size: 12px; }
   a.cite { color: var(--mint); text-decoration: none; border-bottom: 1px dotted rgba(20,241,149,.5); }
   a.cite:hover { border-bottom-style: solid; }
+
+  /* Compact audit card (top of the check result) */
+  .audit-card { border: 1px solid var(--line); border-radius: 14px; padding: 18px; background: rgba(0,0,0,.35); margin-bottom: 20px; }
+  .audit-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+  .audit-sym { font-size: 20px; font-weight: 700; }
+  .audit-mint { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .audit-verdict { text-align: right; }
+  .audit-verdict .v { font-family: var(--grotesk); font-weight: 800; font-size: 30px; line-height: 1; }
+  .audit-verdict .v.pass { color: var(--mint); }
+  .audit-verdict .v.warn { color: var(--amber); }
+  .audit-verdict .v.fail { color: var(--red); }
+  .audit-verdict .v.unknown { color: var(--gray); }
+  .audit-price { font-family: var(--mono); font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .audit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  @media (max-width: 560px) { .audit-grid { grid-template-columns: 1fr 1fr; } }
+  .audit-cell { background: rgba(255,255,255,.03); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .audit-cell .k { font-size: var(--fs-label); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--muted); font-family: var(--mono); }
+  .audit-cell .val { font-family: var(--mono); font-size: 16px; margin-top: 3px; overflow-wrap: anywhere; }
+  .audit-cell .note { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .audit-warn-title { color: var(--amber); font-weight: 700; font-size: 13px; margin-top: 14px; }
+  .audit-warnings { margin: 6px 0 0 18px; font-size: 13.5px; color: #d7dcd9; }
+  .audit-warnings li { margin: 4px 0; }
+  .audit-line { font-size: 13.5px; color: var(--muted); margin-top: 12px; }
+  .audit-links { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .audit-links a { font-size: 12.5px; color: var(--mint); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; text-decoration: none; }
+  .audit-links a:hover { border-color: rgba(20,241,149,.5); }
+  button.copy-summary { margin-top: 14px; width: 100%; background: var(--mint); color: #02150c; border: 0; border-radius: 10px; padding: 12px; font-size: 14.5px; font-weight: 700; cursor: pointer; }
+  button.copy-summary:hover { filter: brightness(1.08); }
   .guard-box { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: rgba(0,0,0,.35); }
   .guard-box.fail { border-color: rgba(255,92,92,.55); }
   .guard-box.warn, .guard-box.unknown { border-color: rgba(255,196,0,.5); }
@@ -444,7 +472,8 @@
             <a class="showcase-stat" href="#rules"><b>31</b> fixed rules</a>
             <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/backtest-2026-12-05.md" target="_blank" rel="noopener"><b>10/10</b> known rugs caught</a>
             <a class="showcase-stat" href="#about"><b>0</b> invented figures</a>
-            <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/test-report-2026-12-05.md" target="_blank" rel="noopener"><b>566</b> automated tests</a>
+            <a class="showcase-stat" href="#check"><b>1 tap</b> audit card copy</a>
+            <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/test-report-2026-12-05.md" target="_blank" rel="noopener"><b>578</b> automated tests</a>
             <span class="showcase-presets"><span class="small muted">Try a pass, a warn, a fail:</span>
               <button class="chip" type="button" data-mint="9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump">Fartcoin</button>
               <button class="chip" type="button" data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</button>
@@ -1077,6 +1106,41 @@ function renderVerdict(data) {
       "<p class='type-note'>" + esc(ed.note || "") + " Source: " + citeLink("Jupiter (swap quote)", citations.exit_depth) + ".</p></div>";
   }
 
+  const ac = data.audit_card || null;
+  let auditHtml = "";
+  if (ac && Array.isArray(ac.figures)) {
+    const cells = ac.figures.map((f) =>
+      "<div class='audit-cell'><div class='k'>" + esc(f.label) + "</div>" +
+      "<div class='val'>" + esc(f.value) + "</div>" +
+      (f.note ? "<div class='note'>" + esc(f.note) + "</div>" : "") + "</div>"
+    ).join("");
+    const warnList = (ac.warnings && ac.warnings.length)
+      ? "<div class='audit-warn-title'>Top warnings</div><ul class='audit-warnings'>" +
+        ac.warnings.map((w) => "<li>" + esc(w) + "</li>").join("") + "</ul>"
+      : "";
+    const linkRow = (ac.links && ac.links.length)
+      ? "<div class='audit-links'>" + ac.links.map((l) =>
+          "<a href='" + esc(l.url) + "' target='_blank' rel='noopener'>" + esc(l.label) + "</a>"
+        ).join("") + "</div>"
+      : "";
+    auditHtml =
+      "<div class='audit-card'>" +
+        "<div class='audit-head'>" +
+          "<div><div class='audit-sym'>" + esc(ac.symbol || sym) + "</div>" +
+          "<div class='audit-mint'>" + esc(ac.mint_short || "") + "</div></div>" +
+          "<div class='audit-verdict'><div class='v " + esc(ac.verdict || verdict) + "'>" +
+          esc(String(ac.verdict || verdict).toUpperCase()) + "</div>" +
+          "<div class='audit-price'>" + esc(ac.price || "unknown") + "</div></div>" +
+        "</div>" +
+        "<div class='audit-grid'>" + cells + "</div>" +
+        warnList +
+        "<p class='audit-line'>" + esc(ac.verdict_line || "") +
+        (ac.counts_line ? " " + esc(ac.counts_line) : "") + "</p>" +
+        linkRow +
+        "<button class='copy-summary' type='button'>Copy summary</button>" +
+      "</div>";
+  }
+
   const guard = data.pre_trade_guard || null;
   let guardHtml = "";
   if (guard && guard.headline) {
@@ -1089,8 +1153,10 @@ function renderVerdict(data) {
       "<span class='guard-note'>" + esc(guard.note || "") + "</span></div></div>";
   }
 
+  window.__verdictCopyText = (ac && ac.copy_text) || "";
   $("checkResult").innerHTML =
     "<div class='verdict-card'>" +
+      auditHtml +
       "<div class='verdict-head'>" +
         "<div><div class='verdict-big " + esc(verdict) + "'>" + esc(verdict.toUpperCase()) + "</div>" +
         "<div class='human-label " + esc(verdict) + "'>" + esc(HUMAN_LABEL[verdict] || "") + "</div></div>" +
@@ -1642,6 +1708,15 @@ if (typeof Swiper !== "undefined" && $("slideDeck")) {
 }
 
 document.addEventListener("click", (e) => {
+  const cs = e.target.closest(".copy-summary");
+  if (cs) {
+    const text = window.__verdictCopyText || "";
+    const doneSummary = () => { cs.textContent = "Copied"; setTimeout(() => { cs.textContent = "Copy summary"; }, 1600); };
+    if (text && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(doneSummary).catch(() => { cs.textContent = "Copy failed"; });
+    } else { cs.textContent = "Copy unavailable"; }
+    return;
+  }
   const b = e.target.closest(".copy-hash");
   if (!b) return;
   const done = () => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1600); };
