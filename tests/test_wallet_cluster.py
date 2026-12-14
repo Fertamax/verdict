@@ -1,5 +1,6 @@
 """Offline tests for tailscout.wallet_cluster_client + rules 30-31."""
 
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 
@@ -140,9 +141,11 @@ class TestClusterClientMocked(unittest.TestCase):
             calls.append(method)
             if method == "getSignaturesForAddress":
                 state["addr"] = params[0]
+                # The client ages wallets against the real clock,
+                # so this fixture must use real now, not NOW_TS.
                 if params[0] == "W1":
-                    return [sig(NOW_TS - 3600)]  # genesis, fresh
-                return [sig(NOW_TS - 40 * DAY)]  # genesis, old
+                    return [sig(time.time() - 3600)]  # genesis, fresh
+                return [sig(time.time() - 40 * DAY)]  # genesis, old
             if method == "getTransaction":
                 return make_tx([state["addr"], "FunderB"],
                                [0, 1000], [900, 100])

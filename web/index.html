@@ -286,6 +286,21 @@
   .st.fail { color: var(--red); }
   .st.unknown { color: var(--gray); }
   td.src { color: var(--muted); white-space: nowrap; font-size: 12px; }
+  a.cite { color: var(--mint); text-decoration: none; border-bottom: 1px dotted rgba(20,241,149,.5); }
+  a.cite:hover { border-bottom-style: solid; }
+  .guard-box { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: rgba(0,0,0,.35); }
+  .guard-box.fail { border-color: rgba(255,92,92,.55); }
+  .guard-box.warn, .guard-box.unknown { border-color: rgba(255,196,0,.5); }
+  .guard-box.pass { border-color: rgba(20,241,149,.45); }
+  .guard-head { font-weight: 700; font-size: 15px; }
+  .guard-box.fail .guard-head { color: var(--red); }
+  .guard-box.warn .guard-head, .guard-box.unknown .guard-head { color: var(--amber); }
+  .guard-box.pass .guard-head { color: var(--mint); }
+  .guard-body { font-size: 13.5px; color: var(--muted); margin-top: 5px; max-width: 62ch; }
+  .guard-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+  .guard-swap { font-size: 13px; color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; text-decoration: none; }
+  .guard-swap:hover { border-color: rgba(20,241,149,.5); }
+  .guard-note { font-size: 12px; color: var(--muted); }
 
   details.memo { margin-top: 20px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0,0,0,.35); }
   details.memo summary { cursor: pointer; padding: 13px 16px; font-size: 14px; color: var(--mint); }
@@ -429,7 +444,7 @@
             <a class="showcase-stat" href="#rules"><b>31</b> fixed rules</a>
             <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/backtest-2026-12-05.md" target="_blank" rel="noopener"><b>10/10</b> known rugs caught</a>
             <a class="showcase-stat" href="#about"><b>0</b> invented figures</a>
-            <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/test-report-2026-12-05.md" target="_blank" rel="noopener"><b>551</b> automated tests</a>
+            <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/test-report-2026-12-05.md" target="_blank" rel="noopener"><b>566</b> automated tests</a>
             <span class="showcase-presets"><span class="small muted">Try a pass, a warn, a fail:</span>
               <button class="chip" type="button" data-mint="9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump">Fartcoin</button>
               <button class="chip" type="button" data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</button>
@@ -835,7 +850,13 @@ const RULE_SOURCE = {
   single_sided_pool: "single_sided", lp_lock_permissions: "lock_permissions",
   pool_provenance: "provenance", token2022_latent_authority: "latent_authority",
   creator_history: "creator",
-  dev_already_sold: "dev_sold", bundle_still_held: "launch_bundle"
+  dev_already_sold: "dev_sold", bundle_still_held: "launch_bundle",
+  wash_churn: "wash_churn", fresh_wallet_share: "wallet_cluster",
+  same_funder_cluster: "wallet_cluster", single_holder: "holders",
+  holder_count: "holders", liquidity_ratio: "pools",
+  lp_providers: "lp_locked", social_presence: "token_info",
+  sell_route: "exit_depth", ticker_collision: "token_type",
+  token2022_extended_controls: "token2022"
 };
 const SOURCE_LABEL = {
   "coingecko": "CoinGecko", "geckoterminal": "GeckoTerminal",
@@ -857,6 +878,9 @@ const srcLabel = (sources, key) => {
   const raw = (sources || {})[key];
   return raw == null ? "unknown" : (SOURCE_LABEL[String(raw)] || String(raw));
 };
+const citeLink = (label, cite) => (cite && cite.url)
+  ? "<a class='cite' href='" + esc(cite.url) + "' target='_blank' rel='noopener' title='" + esc(cite.label || label) + "'>" + esc(label) + "</a>"
+  : esc(label);
 const fmtUsd = (v) => {
   const n = Number(v);
   if (!isFinite(n)) return "unknown";
@@ -917,6 +941,8 @@ function renderVerdict(data) {
   const e = data.entry || {};
   const rc = e.rugcheck || {};
   const sources = e.sources || {};
+  const citations = data.citations || {};
+  const sourceLinks = data.source_links || {};
   const verdict = String(data.verdict || e.verdict || "unknown");
   const sym = data.symbol || e.symbol || e.pool_name || "Token";
   const c = data.counts || {};
@@ -943,29 +969,29 @@ function renderVerdict(data) {
   const stageMap = { on_curve: "on curve (complete=false)", graduated: "graduated (complete=true)", not_pumpfun: "not a pump.fun token", unknown: "unknown" };
 
   const figures = [
-    ["Liquidity (reserve)", fmtUsd(e.reserve_in_usd), srcLabel(sources, "pools")],
-    ["Pool age", ageH == null ? "unknown" : ageH.toFixed(1) + "h", srcLabel(sources, "pools")],
-    ["Price (USD)", fmtUsd(e.price_usd), srcLabel(sources, "pools")],
-    ["FDV", fmtUsd(e.fdv_usd), srcLabel(sources, "pools")],
-    ["Volume 24h", fmtUsd((volRaw && typeof volRaw === "object") ? volRaw.h24 : volRaw), srcLabel(sources, "pools")],
-    ["Volume / liquidity 24h", turnover, srcLabel(sources, "wash")],
-    ["LP locked", fmtPct(rc.lp_locked_pct), srcLabel(sources, "lp_locked")],
-    ["LP burned", fmtPct(rc.burned_pct), srcLabel(sources, "lp_lock_quality")],
-    ["Top-10 holders (ex-pool)", fmtPct(rc.top10_ex_pool_pct), srcLabel(sources, "top10")],
-    ["Insider networks", fmtPct(rc.insider_total_pct), srcLabel(sources, "insider")],
-    ["Token program", program, srcLabel(sources, "token2022")],
-    ["Metadata", mutable, srcLabel(sources, "metadata")],
-    ["Bonding curve stage", stageMap[e.curve_stage] || "unknown", srcLabel(sources, "curve_stage")],
-    ["Creator prior launches", creatorTxt, srcLabel(sources, "creator")],
-    ["Dev launch buy vs now", devSoldTxt, srcLabel(sources, "dev_sold")],
-    ["Launch bundle still held", bundleTxt, srcLabel(sources, "launch_bundle")]
+    ["Liquidity (reserve)", fmtUsd(e.reserve_in_usd), srcLabel(sources, "pools"), "pools"],
+    ["Pool age", ageH == null ? "unknown" : ageH.toFixed(1) + "h", srcLabel(sources, "pools"), "pools"],
+    ["Price (USD)", fmtUsd(e.price_usd), srcLabel(sources, "pools"), "pools"],
+    ["FDV", fmtUsd(e.fdv_usd), srcLabel(sources, "pools"), "pools"],
+    ["Volume 24h", fmtUsd((volRaw && typeof volRaw === "object") ? volRaw.h24 : volRaw), srcLabel(sources, "pools"), "pools"],
+    ["Volume / liquidity 24h", turnover, srcLabel(sources, "wash"), "wash"],
+    ["LP locked", fmtPct(rc.lp_locked_pct), srcLabel(sources, "lp_locked"), "lp_locked"],
+    ["LP burned", fmtPct(rc.burned_pct), srcLabel(sources, "lp_lock_quality"), "lp_lock_quality"],
+    ["Top-10 holders (ex-pool)", fmtPct(rc.top10_ex_pool_pct), srcLabel(sources, "top10"), "top10"],
+    ["Insider networks", fmtPct(rc.insider_total_pct), srcLabel(sources, "insider"), "insider"],
+    ["Token program", program, srcLabel(sources, "token2022"), "token2022"],
+    ["Metadata", mutable, srcLabel(sources, "metadata"), "metadata"],
+    ["Bonding curve stage", stageMap[e.curve_stage] || "unknown", srcLabel(sources, "curve_stage"), "curve_stage"],
+    ["Creator prior launches", creatorTxt, srcLabel(sources, "creator"), "creator"],
+    ["Dev launch buy vs now", devSoldTxt, srcLabel(sources, "dev_sold"), "dev_sold"],
+    ["Launch bundle still held", bundleTxt, srcLabel(sources, "launch_bundle"), "launch_bundle"]
   ];
 
   const rulesRows = (e.rules || []).map((r) =>
     "<tr><td class='mono'>" + esc(r.rule) + "</td>" +
     "<td class='st " + esc(r.status) + "'>" + esc(r.status) + "<span class='human'>" + esc(HUMAN_LABEL[r.status] || "") + "</span></td>" +
     "<td>" + esc(r.reason) + (r.note ? "<div class='rule-note'>" + esc(r.note) + "</div>" : "") + "</td>" +
-    "<td class='src'>" + esc(srcLabel(sources, RULE_SOURCE[r.rule] || "")) + "</td></tr>"
+    "<td class='src'>" + citeLink(srcLabel(sources, RULE_SOURCE[r.rule] || ""), citations[RULE_SOURCE[r.rule] || ""]) + "</td></tr>"
   ).join("");
 
   const cachedBadge = data.cached
@@ -979,7 +1005,7 @@ function renderVerdict(data) {
     const hsrc = holdersData.source === "solana-rpc" ? "Solana RPC (largest accounts)" : "RugCheck";
     const hrows = holdersData.holders.map((h) =>
       "<tr><td>" + esc(h.rank) + "</td>" +
-      "<td class='who'>" + esc(truncAddr(h.owner || h.address)) + "</td>" +
+      "<td class='who'>" + ((h.owner || h.address) ? "<a class='cite' href='https://solscan.io/account/" + esc(h.owner || h.address) + "' target='_blank' rel='noopener'>" + esc(truncAddr(h.owner || h.address)) + "</a>" : esc(truncAddr(h.owner || h.address))) + "</td>" +
       "<td class='share'>" + esc(fmtPct(h.pct)) + "</td>" +
       "<td>" + (h.label ? "<span class='badge'>" + esc(h.label) + "</span>" : "") +
       (h.insider === true ? " <span class='badge'>Insider (RugCheck)</span>" : "") + "</td></tr>"
@@ -1002,7 +1028,7 @@ function renderVerdict(data) {
     }
     holdersHtml =
       "<div class='holders-box'><div class='holders-head'><span class='holders-title'>Top holders</span>" +
-      "<span class='holders-note'>Source: " + esc(hsrc) + "</span></div>" +
+      "<span class='holders-note'>Source: " + citeLink(hsrc, citations.holders) + "</span></div>" +
       "<p class='holders-help'>Who holds this token. Big holders can move the price. Addresses are shortened; labels come from the source's own tags.</p>" +
       "<table class='holders-table'><thead><tr><th>#</th><th>Holder</th><th>Share</th><th>Label</th></tr></thead><tbody>" + hrows + "</tbody></table>" +
       (concParts.length ? "<p class='holders-conc'>" + esc(concParts.join("; ")) + ".</p>" : "") +
@@ -1048,7 +1074,19 @@ function renderVerdict(data) {
       "<span class='holders-note'>readout only, never part of the verdict</span></div>" +
       "<table class='holders-table'><thead><tr><th>Sell size</th><th>Expected back (USDC)</th><th>Price impact</th></tr></thead><tbody>" + tierRows + "</tbody></table>" +
       "<p class='holders-conc'>" + esc(safeTxt) + "</p>" +
-      "<p class='type-note'>" + esc(ed.note || "") + " Source: Jupiter (swap quote).</p></div>";
+      "<p class='type-note'>" + esc(ed.note || "") + " Source: " + citeLink("Jupiter (swap quote)", citations.exit_depth) + ".</p></div>";
+  }
+
+  const guard = data.pre_trade_guard || null;
+  let guardHtml = "";
+  if (guard && guard.headline) {
+    guardHtml =
+      "<div class='guard-box " + esc(guard.level || "unknown") + "'>" +
+      "<div class='guard-head'>" + esc(guard.headline) + "</div>" +
+      "<p class='guard-body'>" + esc(guard.body || "") + "</p>" +
+      "<div class='guard-row'>" +
+      (guard.swap_url ? "<a class='guard-swap' href='" + esc(guard.swap_url) + "' target='_blank' rel='noopener'>" + esc(guard.swap_label || "Open Jupiter swap") + "</a>" : "") +
+      "<span class='guard-note'>" + esc(guard.note || "") + "</span></div></div>";
   }
 
   $("checkResult").innerHTML =
@@ -1062,6 +1100,7 @@ function renderVerdict(data) {
       "</div>" +
       "<p class='plain-summary'>" + esc(plainSummary(verdict, c, data.critical_fails || [])) + "</p>" +
       ((e.upstream_error || e.pools_error) ? "<p class='plain-summary'>" + esc(e.upstream_error || e.pools_error) + "</p>" : "") +
+      guardHtml +
       "<div class='counts'>" + (c.pass ?? 0) + " pass, " + (c.warn ?? 0) + " warn, " + (c.fail ?? 0) + " fail, " + (c.unknown ?? 0) + " unknown of " + (c.total ?? 0) + " rules, checked " + esc(data.checked_at || "") + "</div>" +
       "<div class='watch-row'><button class='watch-btn' type='button' data-watch-mint='" + esc(data.mint) + "' data-watch-label='" + esc(sym) + "'>Watch this token</button>" +
       "<span class='watch-status'>Re-checked every 15 minutes. An alert is recorded if the verdict changes.</span></div>" +

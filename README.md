@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 31-rule engine, with 551
+brief, and a web app all run on the same 31-rule engine, with 566
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 16 Dec 2026 06:59 WIB).
 Not submitted yet.
@@ -280,7 +280,7 @@ hosted service.
   discriminator; layout from pump-public-docs `idl/pump.json`) is set
   when `real_token_reserves == 0` and never reverts. Client:
   `tailscout/pumpfun_client.py`, pure-Python PDA derivation
-  (base58 + sha256 + ed25519 off-curve check, stdlib only), verified
+  (base58 + sha256 + ed25669 off-curve check, stdlib only), verified
   live 2026-12-04 against on-chain accounts (fresh token
   `82acEAEM…Wpump` → curve `FSudWqWR…rEUJ`, pump-owned, complete=false;
   a PumpSwap token reads complete=true; BONK/WIF read `not_pumpfun`).
@@ -468,6 +468,23 @@ python3 web/server.py        # or: ./web/run.sh
   memo, with the note that a quote is a route probe, not a
   simulated transfer. A missing quote reads unknown and never
   touches the verdict.
+- Clickable citations: every key figure and rule row links to
+  its public source page for that exact mint or pool
+  (DexScreener, GeckoTerminal, RugCheck, Solscan, Jupiter).
+  A source with no public page, or a figure that could not be
+  checked, gets no link. Nothing is invented.
+- Pre-trade guard: every check result opens with a plain warning
+  tied to the latest verdict, above the Jupiter swap link.
+  FAIL says do not buy, WARN says read the findings first, and
+  PASS says no trap-class flags were found and that this is not
+  a safety guarantee. Warning only: Verdict never executes a
+  transaction and never connects a wallet.
+- Cache warm-up: on boot, a background thread pre-checks BONK,
+  RAY, WIF, POPCAT, and Fartcoin serially through the normal
+  check pipeline, so the first judge check is a cache hit.
+  Startup never blocks, and the evaluation semaphore and client
+  throttles still bound upstream load. `WARMUP_TOKENS=0`
+  disables it; a comma list of mints overrides the defaults.
 - Showcase strip: the Check panel opens with a static strip
   (31 fixed rules, 10/10 known rugs caught, 0 invented
   figures, automated test count, with links to the rules,
@@ -766,7 +783,7 @@ financial advice.
 
 ## Testing
 
-551 automated tests pass (`python3 -m unittest discover -s tests`),
+566 automated tests pass (`python3 -m unittest discover -s tests`),
 including `tests/test_a2_calibration.py` for the A2 aggregation,
 gates, demotions, and holder cohort split,
 `tests/test_unknown_explanations.py` for the detailed unknown

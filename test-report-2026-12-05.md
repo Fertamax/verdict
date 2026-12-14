@@ -373,3 +373,14 @@ serial would have been near 180s), pick RAY; sync GET on cached
 tokens answered in 0.004s; unknown job returns 404. 10 new tests
 in tests/test_compare_parallel.py; 551 automated tests pass
 (`python3 -m unittest discover tests`).
+
+Addendum 2026-12-14, citations, guard, warm-up: clickable
+per-figure citations to public source pages, a plain pre-trade
+guard warning above the Jupiter swap link (PASS is never called
+safe, no transaction execution, no wallet connection), and a
+background boot warm-up of five popular tokens through the normal
+check pipeline. 15 new tests in
+tests/test_citations_guard_warmup.py. One older wallet-cluster
+test was made date independent (its fixture used a fixed date
+while the client ages wallets against the real clock).
+566 automated tests pass (`python3 -m unittest discover tests`).

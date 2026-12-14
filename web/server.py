@@ -61,6 +61,7 @@ ROOT = WEB_DIR.parent
 sys.path.insert(0, str(ROOT))
 
 from tailscout.chart_client import fetch_ohlcv  # noqa: E402
+from tailscout.citations import citations_for, pre_trade_guard, source_links  # noqa: E402
 from tailscout.coingecko_client import ApiError, TailScoutClient  # noqa: E402
 from tailscout.creator_client import CreatorClient  # noqa: E402
 from tailscout.dexscreener_client import DexScreenerClient  # noqa: E402
@@ -767,7 +768,7 @@ def _degraded_entry(mint: str, upstream_error: str) -> dict:
     return entry
 
 
-def check_mint(mint: str) -> dict:
+def _check_mint_inner(mint: str) -> dict:
     """Full check for one mint: cache first, else live evaluation."""
     hit = db_cached(mint)
     if hit is not None:
@@ -851,6 +852,22 @@ def check_mint(mint: str) -> dict:
         "checked_at": checked_at,
         "attribution": ATTRIBUTION,
     }
+
+
+def check_mint(mint: str) -> dict:
+    """Full check plus clickable citations and the pre-trade guard.
+
+    Citations and the guard are computed from the entry on every
+    return, cached or live, so older stored entries gain links
+    without a re-check. Neither feeds the verdict.
+    """
+    result = _check_mint_inner(mint)
+    entry = result.get("entry") or {}
+    result["citations"] = citations_for(entry)
+    result["source_links"] = source_links(entry)
+    result["pre_trade_guard"] = pre_trade_guard(
+        entry, result.get("counts"))
+    return result
 
 
 def _resolve_input(raw: str) -> tuple[str | None, str | None]:
@@ -1242,6 +1259,59 @@ def chart(mint: str) -> dict:
     return payload
 
 
+# ------------------------------------------------------------ warm-up
+# Popular tokens judges try first. Warmed in the background on
+# boot so the first check is a cache hit. Serial, one at a time,
+# through check_mint, so the evaluation semaphore and the client
+# throttles still bound upstream load. Set WARMUP_TOKENS=0 to
+# disable, or to a comma list of mints to override.
+WARMUP_MINTS = [
+    "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",   # BONK
+    "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",   # RAY
+    "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",   # WIF
+    "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr",   # POPCAT
+    "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump",   # Fartcoin
+]
+
+
+def warmup_mints(env_value: str | None = None) -> list[str]:
+    """Mints to pre-warm. Env override: 0 disables, a comma list
+    of valid mints replaces the defaults."""
+    raw = (os.environ.get("WARMUP_TOKENS", "")
+           if env_value is None else env_value).strip()
+    if raw == "0":
+        return []
+    if raw:
+        return [m.strip() for m in raw.split(",")
+                if MINT_RE.match(m.strip())]
+    return list(WARMUP_MINTS)
+
+
+def warmup_once(check_fn=None, mints=None) -> list[str]:
+    """Warm each mint once, serially. A failure on one mint never
+    stops the rest. Returns the mints warmed without error."""
+    check = check_fn or check_mint
+    done = []
+    for mint in (warmup_mints() if mints is None else mints):
+        try:
+            check(mint)
+            done.append(mint)
+        except Exception:
+            continue
+    return done
+
+
+def start_warmup(check_fn=None) -> threading.Thread | None:
+    """Start the boot warm-up thread. Never blocks startup."""
+    if not warmup_mints():
+        return None
+    thread = threading.Thread(
+        target=warmup_once, kwargs={"check_fn": check_fn},
+        name="verdict-warmup", daemon=True)
+    thread.start()
+    return thread
+
+
 # ------------------------------------------------------------ monitor
 def monitor_once(check_fn=None) -> list[dict]:
     """One polling pass over the watchlist, serialized.
@@ -1514,6 +1584,7 @@ def main() -> int:
     db_init()
     start_monitor()
     start_trending_refresh()
+    start_warmup()
     port = int(os.environ.get("PORT", "8765"))
     host = os.environ.get("HOST", "127.0.0.1")
     server = ThreadingHTTPServer((host, port), Handler)
