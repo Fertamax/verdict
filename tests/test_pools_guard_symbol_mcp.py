@@ -160,3 +160,42 @@ class TestMcpProtocol(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTopPoolBasePreference(unittest.TestCase):
+    def _pool(self, base, quote, reserve):
+        return {"attributes": {"reserve_in_usd": str(reserve),
+                               "base_token_price_usd": "281.70",
+                               "quote_token_price_usd": "1.00",
+                               "fdv_usd": "999"},
+                "relationships": {
+                    "base_token": {"data": {"id": f"solana_{base}"}},
+                    "quote_token": {"data": {"id": f"solana_{quote}"}}}}
+
+    def test_base_pool_preferred_over_larger_quote_pool(self):
+        usdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+        pools = [self._pool("So11111111111111111111111111111111111111112",
+                            usdc, 900_000_000),
+                 self._pool(usdc, "So11111111111111111111111111111111111111112",
+                            50_000_000)]
+        top = server._top_pool(pools, usdc)
+        self.assertEqual(server._base_token_address(top), usdc)
+
+    def test_quote_only_pool_still_returned(self):
+        pools = [self._pool("aaa", "bbb", 10)]
+        self.assertIs(server._top_pool(pools, "bbb"), pools[0])
+
+    def test_dexscreener_fallback_picks_highest_liquidity(self):
+        jup = MagicMock(); jup.search_symbol.return_value = []
+        ds = MagicMock()
+        ds.search.return_value = [
+            {"baseToken": {"symbol": "WIF", "address": "clonepump"},
+             "liquidity": {"usd": 1200}},
+            {"baseToken": {"symbol": "WIF", "address": "real-wif"},
+             "liquidity": {"usd": 8_000_000}},
+        ]
+        with patch.object(server, "_jupiter", jup):
+            with patch.object(server, "_dexscreener", ds):
+                mint, source = server.resolve_symbol("WIF")
+        self.assertEqual(mint, "real-wif")
+        self.assertEqual(source, "dexscreener-search")

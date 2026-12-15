@@ -15,7 +15,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 31-rule engine, with 592
+brief, and a web app all run on the same 31-rule engine, with 595
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 16 Dec 2026 06:59 WIB).
 Submitted, live at https://verdict-watch.pages.dev
@@ -810,7 +810,7 @@ financial advice.
 
 ## Testing
 
-592 automated tests pass (`python3 -m unittest discover -s tests`),
+595 automated tests pass (`python3 -m unittest discover -s tests`),
 including `tests/test_a2_calibration.py` for the A2 aggregation,
 gates, demotions, and holder cohort split,
 `tests/test_unknown_explanations.py` for the detailed unknown

@@ -488,6 +488,13 @@ def _base_token_address(pool: dict) -> str | None:
     return raw.split("_", 1)[1] if "_" in raw else (raw or None)
 
 
+def _quote_token_address(pool: dict) -> str | None:
+    rel = (pool.get("relationships") or {}).get("quote_token") or {}
+    data = rel.get("data") or {}
+    raw = data.get("id") or ""
+    return raw.split("_", 1)[1] if "_" in raw else (raw or None)
+
+
 def _dex_id(pool: dict) -> str | None:
     rel = (pool.get("relationships") or {}).get("dex") or {}
     data = rel.get("data") or {}
@@ -527,13 +534,28 @@ def _token_pools(mint: str) -> list[dict]:
             return []
 
 
-def _top_pool(pools: list[dict]) -> dict:
+def _top_pool(pools: list[dict], mint: str | None = None) -> dict:
+    """Largest pool, preferring pools where the checked token is base.
+
+    Pool attributes (base_token_price_usd, fdv_usd, price changes)
+    describe the base token. Picking a pool where the checked token
+    is only the quote token showed the other token's price, seen
+    live 2026-12-15 for USDC and wrapped SOL. Base pools first,
+    largest reserve within that set; quote-only pools only when no
+    base pool exists.
+    """
     def reserve(p: dict) -> float:
         try:
             return float((p.get("attributes") or {}).get("reserve_in_usd") or 0)
         except (TypeError, ValueError):
             return 0.0
-    return max(pools, key=reserve) if pools else {}
+    if not pools:
+        return {}
+    if mint:
+        base_pools = [p for p in pools if _base_token_address(p) == mint]
+        if base_pools:
+            return max(base_pools, key=reserve)
+    return max(pools, key=reserve)
 
 
 def _run_parallel(tasks: dict) -> dict:
@@ -687,8 +709,17 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
         "dex_id": dex_id,
         "reserve_in_usd": attrs.get("reserve_in_usd"),
         "pool_created_at": attrs.get("pool_created_at"),
-        "price_usd": attrs.get("base_token_price_usd"),
-        "fdv_usd": attrs.get("fdv_usd"),
+        # Price must describe the checked token, never the other
+        # side of the pool. fdv_usd is the base token's, so it is
+        # dropped when the checked token is only the quote token.
+        "price_usd": (attrs.get("quote_token_price_usd")
+                      if _base_token_address(pool) != addr
+                      and _quote_token_address(pool) == addr
+                      else attrs.get("base_token_price_usd")
+                      if _base_token_address(pool) == addr
+                      else None),
+        "fdv_usd": (attrs.get("fdv_usd")
+                    if _base_token_address(pool) == addr else None),
         "volume_usd": attrs.get("volume_usd"),
         "gt_score": info.get("gt_score"),
         "symbol": info.get("symbol"),
@@ -899,12 +930,24 @@ def resolve_symbol(symbol: str) -> tuple[str | None, str | None]:
     except Exception:
         ds = None
     if ds:
+        # Highest-liquidity exact-symbol pair, never the first:
+        # first-match resolved WIF to a pump clone on 2026-12-15
+        # when the Jupiter path was unavailable.
+        candidates = []
         for pair in ds:
             base = (pair or {}).get("baseToken") or {}
             if str(base.get("symbol") or "").upper() == clean:
                 addr = base.get("address")
-                if addr:
-                    return str(addr), "dexscreener-search"
+                if not addr:
+                    continue
+                liq = (pair.get("liquidity") or {}).get("usd")
+                try:
+                    liq = float(liq)
+                except (TypeError, ValueError):
+                    liq = 0.0
+                candidates.append((liq, str(addr)))
+        if candidates:
+            return max(candidates)[1], "dexscreener-search"
     return None, None
 
 
@@ -970,7 +1013,7 @@ def _check_mint_inner(mint: str) -> dict:
                 "attribution": ATTRIBUTION,
             }
         pools = _token_pools(mint)
-        pool = _top_pool(pools)
+        pool = _top_pool(pools, mint)
         # Defense in depth: any upstream ApiError escaping
         # evaluate_pool (a 429 on token info, a 5xx on any call
         # the per-client guards miss) is retried once after a
@@ -1408,7 +1451,7 @@ def chart(mint: str) -> dict:
         "cached": False,
     }
     pools = _token_pools(mint)
-    pool = _top_pool(pools)
+    pool = _top_pool(pools, mint)
     pool_address = (pool.get("attributes") or {}).get("address")
     if not pool_address:
         payload = {**base, "pool": None, "candles": [],
