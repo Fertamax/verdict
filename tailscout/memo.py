@@ -276,6 +276,13 @@ def _token_type_lines(entry: dict) -> list[str]:
     """Token-type context section (never feeds the verdict)."""
     lines = ["## Token type", ""]
     tt = entry.get("token_type")
+    if isinstance(tt, dict) and tt.get("status") == "loading":
+        lines += [
+            "Token type loads after the verdict in the web app. "
+            "It is context only and never part of the verdict.",
+            "",
+        ]
+        return lines
     if not isinstance(tt, dict) or not tt.get("label"):
         lines += [
             "Token type unavailable (not computed for this check).",
@@ -313,6 +320,13 @@ def _exit_depth_lines(entry: dict) -> list[str]:
     """Exit-depth readout section (display only, never a rule)."""
     lines = ["## Exit depth", ""]
     ed = entry.get("exit_depth")
+    if isinstance(ed, dict) and ed.get("status") == "loading":
+        lines += [
+            "Exit depth loads after the verdict in the web app. "
+            "It is a readout only and never feeds the verdict.",
+            "",
+        ]
+        return lines
     if not isinstance(ed, dict) or not ed.get("tiers"):
         lines += [
             "Exit depth unavailable (not computed for this check).",

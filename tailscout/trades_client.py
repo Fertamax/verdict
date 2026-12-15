@@ -58,6 +58,7 @@ from __future__ import annotations
 
 import json
 import http.client
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -67,6 +68,7 @@ from datetime import datetime
 
 from .coingecko_client import GT_BASE
 from .pumpfun_client import USER_AGENT
+from .rate_limit import shared_limiter
 
 RAPID_WINDOW_MIN = 5.0
 # Minimum sample for the rule to judge at all (PROPOSAL gates):
@@ -243,21 +245,22 @@ class TradesClient:
         self.retries = retries
         self.min_interval = min_interval
         self._cache: dict[str, ChurnData | None] = {}
+        self._cache_lock = threading.Lock()
         self._last_call = 0.0
         self.last_error: str | None = None
 
     def _throttle(self) -> None:
-        delta = time.monotonic() - self._last_call
-        if delta < self.min_interval:
-            time.sleep(self.min_interval - delta)
-        self._last_call = time.monotonic()
+        # Shared per-upstream limiter: parallel branches and
+        # sibling client instances cannot burst this provider.
+        shared_limiter("geckoterminal-coingecko", self.min_interval).wait()
 
     def get(self, pool_address: str | None) -> ChurnData | None:
         """Sampled churn for one pool, or None (never guessed)."""
         if not pool_address:
             return None
-        if pool_address in self._cache:
-            return self._cache[pool_address]
+        with self._cache_lock:
+            if pool_address in self._cache:
+                return self._cache[pool_address]
         url = f"{GT_BASE}/networks/solana/pools/{pool_address}/trades"
         result: ChurnData | None = None
         for attempt in range(self.retries):
@@ -285,5 +288,7 @@ class TradesClient:
                     time.sleep(2 * (attempt + 1))
                     continue
                 break
-        self._cache[pool_address] = result
+        with self._cache_lock:
+            self._cache[pool_address] = result
+
         return result

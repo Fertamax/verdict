@@ -74,12 +74,14 @@ import http.client
 import hashlib
 import json
 import struct
+import threading
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 
 from .pumpfun_client import RPC_URL, USER_AGENT, b58encode
+from .rate_limit import shared_limiter
 
 JUPITER_LOCK_PROGRAM = "LocpQgucEQHbqNABEYvBvwoxCPsSbG91A1QaQhQQqjn"
 STREAMFLOW_PROGRAM = "strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m"
@@ -354,14 +356,14 @@ class LockerClient:
         self.retries = retries
         self.min_interval = min_interval
         self._cache: dict[tuple, LockerData | None] = {}
+        self._cache_lock = threading.Lock()
         self._last_call = 0.0
         self.last_error: str | None = None
 
     def _throttle(self) -> None:
-        delta = time.monotonic() - self._last_call
-        if delta < self.min_interval:
-            time.sleep(self.min_interval - delta)
-        self._last_call = time.monotonic()
+        # Shared per-upstream limiter: parallel branches and
+        # sibling client instances cannot burst this provider.
+        shared_limiter("solana-rpc-public", self.min_interval).wait()
 
     def _get_multiple_accounts(self, addresses: list[str]) -> dict | None:
         """address -> {owner, data bytes} (None value = account missing).
@@ -439,8 +441,9 @@ class LockerClient:
             return LockerData()
         cache_key = tuple(sorted(str(e.get("key")) for e in lockers
                                  if isinstance(e, dict)))
-        if cache_key in self._cache:
-            return self._cache[cache_key]
+        with self._cache_lock:
+            if cache_key in self._cache:
+                return self._cache[cache_key]
         entries: list[LockEntry] = []
         for raw in lockers:
             if not isinstance(raw, dict) or not raw.get("key"):
@@ -457,7 +460,9 @@ class LockerClient:
         fetch_keys = [e.key for e in ranked[:MAX_LOCKS_FETCHED]]
         accounts = self._get_multiple_accounts(fetch_keys)
         if accounts is None:
-            self._cache[cache_key] = None
+            with self._cache_lock:
+                self._cache[cache_key] = None
+
             return None
         for e in entries:
             if e.key not in accounts:
@@ -488,5 +493,7 @@ class LockerClient:
                 e.kind = "unknown_program"
                 e.note = f"no parser for locker program {e.program_id}"
         result = aggregate(entries)
-        self._cache[cache_key] = result
+        with self._cache_lock:
+            self._cache[cache_key] = result
+
         return result

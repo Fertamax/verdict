@@ -52,6 +52,8 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 
+from .rate_limit import shared_limiter
+
 PUBLIC_RPC_URL = "https://api.mainnet-beta.solana.com"
 HELIUS_RPC_BASE = "https://mainnet.helius-rpc.com/"
 
@@ -238,11 +240,37 @@ class HybridRpc:
             raise OSError(f"connector HTTP {status} ({method})")
         return parsed["body"]
 
-    def _throttle(self) -> None:
-        delta = time.monotonic() - self._last_call
-        if delta < self.min_interval:
-            self._sleep(self.min_interval - delta)
-        self._last_call = time.monotonic()
+    # Helius free tier allows about 10 requests per second, so
+    # its spacing can be 0.25s. The public RPC stays at the
+    # caller interval (1s in production). Limiters are shared
+    # per endpoint across every HybridRpc instance, so parallel
+    # branches cannot burst either endpoint.
+    HELIUS_MIN_INTERVAL = 0.25
+
+    def _throttle(self, ep: RpcEndpoint | None = None) -> None:
+        if ep is not None and ep.is_helius:
+            interval = (min(self.min_interval,
+                            self.HELIUS_MIN_INTERVAL)
+                        if self.min_interval > 0 else 0.0)
+            name = "solana-rpc-helius"
+        elif ep is not None and ep.label == LABEL_PUBLIC:
+            interval = self.min_interval
+            name = "solana-rpc-public"
+        elif ep is not None:
+            interval = self.min_interval
+            name = "solana-rpc-custom"
+        else:
+            interval = self.min_interval
+            name = "solana-rpc-public"
+        if self._sleep is time.sleep:
+            shared_limiter(name, interval).wait()
+        else:
+            # Injected sleep (tests): keep the old single-client
+            # spacing so timing assertions stay deterministic.
+            delta = time.monotonic() - self._last_call
+            if delta < interval:
+                self._sleep(interval - delta)
+            self._last_call = time.monotonic()
 
     def call(self, method: str, params: list):
         payload = json.dumps({"jsonrpc": "2.0", "id": 1,
@@ -251,7 +279,7 @@ class HybridRpc:
         total_attempts = self.retries * len(self.endpoints)
         for attempt in range(total_attempts):
             ep = self.endpoints[attempt % len(self.endpoints)]
-            self._throttle()
+            self._throttle(ep)
             if ep.via_connector:
                 try:
                     body = self._call_connector(ep, method, params)

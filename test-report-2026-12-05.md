@@ -392,3 +392,18 @@ citations, and a Copy summary button with Telegram-ready plain
 text. Sniped share comes from the launch-window reconstruction
 or reads unknown with the reason. Covered by 12 tests in
 tests/test_audit_card.py. Full suite 578 tests, all passing.
+
+Addendum 2026-12-15, hero and scan speedup: the 10/10 known
+rugs FAIL backtest result is now the large hero on first load,
+with the first version failed BONK too line and a link to the
+public backtest. Independent upstream branches of a check run
+concurrently under shared per-upstream rate limiters with
+thread-safe throttles and cache locks. The six wallet-cluster
+reads run at most three at once, sample still six, launch
+window still 25 transactions. Helius spacing is 0.25 seconds,
+public RPC stays 1 second. Exit depth and token type load
+after the verdict through GET /api/readouts, shown as loading
+until they arrive, never unknown, and still never rule inputs.
+Ticker search stays on the verdict path. Covered by 14 tests
+in tests/test_hero_speedup.py. Full suite 592 tests, all
+passing.

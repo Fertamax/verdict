@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import json
 import http.client
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -53,6 +54,7 @@ from .creator_client import PUMPDATA_BASE
 from .pumpfun_client import (USER_AGENT, is_other_launchpad,
                              is_pumpfun_slug)
 from .rpc_config import HELIUS_SIG_CAP, HybridRpc, PUBLIC_SIG_CAP
+from .rate_limit import shared_limiter
 
 # RPC launch-window bounds: signature scan cap and window tx cap.
 # Page size is deliberately small: large RPC responses truncate
@@ -402,16 +404,16 @@ class LaunchClient:
             RPC_MAX_SIG_PAGES_HELIUS if self._rpc_client.using_helius
             else RPC_MAX_SIG_PAGES)
         self._cache: dict[str, LaunchData | None] = {}
+        self._cache_lock = threading.Lock()
         self._last_call = 0.0
         self._last_rpc_call = 0.0
         self.last_error: str | None = None
         self.pumpdata_exhausted = False
 
     def _throttle(self) -> None:
-        delta = time.monotonic() - self._last_call
-        if delta < self.min_interval:
-            time.sleep(self.min_interval - delta)
-        self._last_call = time.monotonic()
+        # Shared per-upstream limiter: parallel branches and
+        # sibling client instances cannot burst this provider.
+        shared_limiter("pumpdata", self.min_interval).wait()
 
     def _fetch_launch_payload(self, mint: str) -> dict | None:
         if self.pumpdata_exhausted:
@@ -462,10 +464,13 @@ class LaunchClient:
         without a launch record is a real "no record" answer;
         rules report UNKNOWN for it.
         """
-        if mint in self._cache:
-            return self._cache[mint]
+        with self._cache_lock:
+            if mint in self._cache:
+                return self._cache[mint]
         result = self._resolve(mint, payload, launchpad)
-        self._cache[mint] = result
+        with self._cache_lock:
+            self._cache[mint] = result
+
         return result
 
     def _fill_payer_balance(self, data: LaunchData, mint: str,

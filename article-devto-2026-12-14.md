@@ -49,9 +49,9 @@ I want to be honest about what this does and does not prove. The backtest reads 
 
 ## How it runs
 
-Data comes from the CoinGecko Onchain API, with the GeckoTerminal public API as the no-key fallback, plus RugCheck for LP lock and holder data, Solana RPC for mint accounts and launch stage, and Jupiter for sell route and exit depth quotes. The exit depth readout shows what selling a few fixed sizes would cost in price impact, because a token you cannot exit is a trap even if every other rule looks clean. There is a compare mode for up to four tokens, a watchlist that records verdict changes, and an MCP server so other agents can call the same engine. The test suite is at 578 tests.
+Data comes from the CoinGecko Onchain API, with the GeckoTerminal public API as the no-key fallback, plus RugCheck for LP lock and holder data, Solana RPC for mint accounts and launch stage, and Jupiter for sell route and exit depth quotes. The exit depth readout shows what selling a few fixed sizes would cost in price impact, because a token you cannot exit is a trap even if every other rule looks clean. There is a compare mode for up to four tokens, a watchlist that records verdict changes, and an MCP server so other agents can call the same engine. Every key figure links back to its source, each result opens with a plain pre-trade warning, and a copyable audit summary carries the verdict and its reasons into a chat. The test suite is at 578 tests.
 
-One practical limit: the live backend runs on keyless data, so a first check on a cold start can be slow, up to about 90 seconds in the worst case. Cached repeats are instant.
+One practical limit: the live backend does not use a paid CoinGecko key, so a first check on a cold start can be slow, up to about 90 seconds in the worst case. Cached repeats are instant.
 
 Verdict does not trade and does not move funds. It filters common, cheap to check traps and shows its work. The live app is at https://verdict-watch.pages.dev, the code is at https://github.com/Fertamax/verdict, and a short demo is at https://youtu.be/Lpp8Ya2UWkk.
 

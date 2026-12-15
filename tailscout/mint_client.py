@@ -29,12 +29,14 @@ import base64
 import http.client
 import json
 import struct
+import threading
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 
 from .pumpfun_client import RPC_URL, USER_AGENT, b58encode
+from .rate_limit import shared_limiter
 
 SPL_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
 TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
@@ -299,14 +301,14 @@ class MintClient:
         self.retries = retries
         self.min_interval = min_interval
         self._cache: dict[str, MintData | None] = {}
+        self._cache_lock = threading.Lock()
         self._last_call = 0.0
         self.last_error: str | None = None
 
     def _throttle(self) -> None:
-        delta = time.monotonic() - self._last_call
-        if delta < self.min_interval:
-            time.sleep(self.min_interval - delta)
-        self._last_call = time.monotonic()
+        # Shared per-upstream limiter: parallel branches and
+        # sibling client instances cannot burst this provider.
+        shared_limiter("solana-rpc-public", self.min_interval).wait()
 
     def _get_account_info(self, address: str, encoding: str) -> dict | None:
         """RPC getAccountInfo `result`, or None on transport/RPC failure."""
@@ -353,25 +355,34 @@ class MintClient:
         jsonParsed first; if the account comes back unparsed, retry
         with base64 and parse extension TLVs directly.
         """
-        if mint in self._cache:
-            return self._cache[mint]
+        with self._cache_lock:
+            if mint in self._cache:
+                return self._cache[mint]
         result = self._get_account_info(mint, "jsonParsed")
         if result is None:
-            self._cache[mint] = None
+            with self._cache_lock:
+                self._cache[mint] = None
+
             return None
         value = result.get("value")
         if value is None:
             data = MintData(mint=mint, note="mint account not found")
-            self._cache[mint] = data
+            with self._cache_lock:
+                self._cache[mint] = data
+
             return data
         data = parse_mint_jsonparsed(mint, value)
         if data.note == "account data not jsonParsed":
             result64 = self._get_account_info(mint, "base64")
             if result64 is None:
-                self._cache[mint] = None
+                with self._cache_lock:
+                    self._cache[mint] = None
+
                 return None
             value64 = result64.get("value")
             if value64 is not None:
                 data = parse_mint_base64(mint, value64)
-        self._cache[mint] = data
+        with self._cache_lock:
+            self._cache[mint] = data
+
         return data

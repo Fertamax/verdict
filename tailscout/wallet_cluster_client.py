@@ -35,6 +35,8 @@ the RPC endpoint that served them (rpc_config.py hybrid).
 
 from __future__ import annotations
 
+import concurrent.futures
+import threading
 import time
 from dataclasses import dataclass, field
 
@@ -47,6 +49,7 @@ SIG_PAGE_SIZE = 100
 MAX_AGE_PAGES_PUBLIC = 2     # 200 signatures per wallet
 MAX_AGE_PAGES_HELIUS = 10    # 1,000 signatures per wallet
 MAX_FUNDER_TXS = 2
+MAX_PARALLEL_WALLETS = 3
 FRESH_7D = 7 * 86400
 FRESH_24H = 86400
 _INFRA_COHORTS = {"pool_lp", "locker", "burn", "exchange"}
@@ -250,6 +253,7 @@ class WalletClusterClient:
             MAX_AGE_PAGES_HELIUS if self._rpc_client.using_helius
             else MAX_AGE_PAGES_PUBLIC)
         self._cache: dict[str, ClusterData | None] = {}
+        self._cache_lock = threading.Lock()
         self.last_error: str | None = None
 
     def _rpc(self, method: str, params: list):
@@ -293,10 +297,12 @@ class WalletClusterClient:
 
     def get(self, mint: str, holders=None) -> ClusterData | None:
         """ClusterData for a mint (cached), or None on total failure."""
-        if mint in self._cache:
-            return self._cache[mint]
+        with self._cache_lock:
+            if mint in self._cache:
+                return self._cache[mint]
         result = self._resolve(mint, holders)
-        self._cache[mint] = result
+        with self._cache_lock:
+            self._cache[mint] = result
         return result
 
     def _resolve(self, mint: str, holders) -> ClusterData | None:
@@ -307,11 +313,21 @@ class WalletClusterClient:
                 note="no non-infrastructure top holders with "
                      "resolved owners to sample")
         now_ts = time.time()
-        reads = []
-        for entry in sample:
+        # The 6 sampled wallets are independent reads. Run at
+        # most 3 at once; the shared RPC limiter still spaces
+        # request starts per endpoint, and pool.map preserves
+        # sample order so aggregation is unchanged.
+        def read_one(entry):
             read = self._wallet_read(entry["owner"], now_ts)
-            reads.append({"owner": entry["owner"], "pct": entry["pct"],
-                          "age": read["age"], "funder": read["funder"]})
+            return {"owner": entry["owner"], "pct": entry["pct"],
+                    "age": read["age"], "funder": read["funder"]}
+        if len(sample) > 1:
+            with concurrent.futures.ThreadPoolExecutor(
+                    max_workers=min(MAX_PARALLEL_WALLETS,
+                                    len(sample))) as pool:
+                reads = list(pool.map(read_one, sample))
+        else:
+            reads = [read_one(sample[0])]
         agg = aggregate_cluster(reads)
         source = "solana-rpc-wallet-cluster"
         if self._rpc_client.last_source:

@@ -75,6 +75,7 @@ from __future__ import annotations
 
 import json
 import http.client
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -83,6 +84,7 @@ from pathlib import Path
 
 from .pumpfun_client import (USER_AGENT, is_other_launchpad)
 from .rpc_config import HELIUS_SIG_CAP, HybridRpc, PUBLIC_SIG_CAP
+from .rate_limit import shared_limiter
 
 PUMPDATA_BASE = "https://pumpdata.fun"
 
@@ -308,6 +310,7 @@ class CreatorClient:
             MAX_SIG_PAGES_HELIUS if self._rpc_client.using_helius
             else MAX_SIG_PAGES)
         self._mint_cache: dict[str, CreatorData | None] = {}
+        self._cache_lock = threading.Lock()
         self._payer_cache: dict[str, CreatorData | None] = {}
         self._launch_payloads: dict[str, dict] = {}
         self._last_call = 0.0
@@ -352,7 +355,9 @@ class CreatorClient:
     def _save_cache_file(self) -> None:
         if not self.cache_file:
             return
-        data = {m: d.to_dict() for m, d in self._mint_cache.items()
+        with self._cache_lock:
+            snapshot = list(self._mint_cache.items())
+        data = {m: d.to_dict() for m, d in snapshot
                 if d is not None}
         try:
             self.cache_file.parent.mkdir(parents=True, exist_ok=True)
@@ -364,10 +369,9 @@ class CreatorClient:
     # -- throttling -----------------------------------------------------
 
     def _throttle(self) -> None:
-        delta = time.monotonic() - self._last_call
-        if delta < self.min_interval:
-            time.sleep(self.min_interval - delta)
-        self._last_call = time.monotonic()
+        # Shared per-upstream limiter: parallel branches and
+        # sibling client instances cannot burst this provider.
+        shared_limiter("pumpdata", self.min_interval).wait()
 
     # -- pumpdata --------------------------------------------------------
 
@@ -506,10 +510,12 @@ class CreatorClient:
         caches the CreatorData side effect via get() first). None
         when pumpdata is unavailable/exhausted or the mint is unseen.
         """
-        if mint in self._launch_payloads:
-            return self._launch_payloads[mint]
+        with self._cache_lock:
+            if mint in self._launch_payloads:
+                return self._launch_payloads[mint]
         self.get(mint)
-        return self._launch_payloads.get(mint)
+        with self._cache_lock:
+            return self._launch_payloads.get(mint)
 
     def get(self, mint: str, rugcheck=None,
             launchpad: str | None = None) -> CreatorData | None:
@@ -523,10 +529,13 @@ class CreatorClient:
         used to short-circuit it), and the count is the payer's
         pump.fun launch history, labeled as such.
         """
-        if mint in self._mint_cache:
-            return self._mint_cache[mint]
+        with self._cache_lock:
+            if mint in self._mint_cache:
+                return self._mint_cache[mint]
         result = self._resolve(mint, rugcheck, launchpad)
-        self._mint_cache[mint] = result
+        with self._cache_lock:
+            self._mint_cache[mint] = result
+
         if result is not None:
             self._save_cache_file()
         return result
@@ -561,7 +570,9 @@ class CreatorClient:
         if payload is not None and payload.get("_http_status") != 404:
             # Stash for launch_client (rules 19-20) so the bundle
             # fields reuse this single pumpdata call.
-            self._launch_payloads[mint] = payload
+            with self._cache_lock:
+                self._launch_payloads[mint] = payload
+
             data = parse_pumpdata_launch(mint, payload)
             data.creator_wallet = creator_wallet
             if data.payer_wallet is not None \
@@ -605,7 +616,9 @@ class CreatorClient:
                 note=(f"payer from creation tx ({note}); pumpdata "
                       "deployer record unavailable, count unknown"))
             self._merge_rug_flag(data, rc)
-            self._payer_cache[payer] = data
+            with self._cache_lock:
+                self._payer_cache[payer] = data
+
             return data
         # This token is a pump.fun launch only when pumpdata had a
         # deployer record for it; on the token_only fallthrough the
@@ -622,5 +635,7 @@ class CreatorClient:
                       "is the payer's pump.fun launch history")
         data.note = (f"{data.note}; " if data.note else "") + extra
         self._merge_rug_flag(data, rc)
-        self._payer_cache[payer] = data
+        with self._cache_lock:
+            self._payer_cache[payer] = data
+
         return data

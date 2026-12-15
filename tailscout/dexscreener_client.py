@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import http.client
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -34,6 +35,7 @@ import urllib.request
 from dataclasses import dataclass
 
 from .pumpfun_client import USER_AGENT
+from .rate_limit import shared_limiter
 
 DEXSCREENER_BASE = "https://api.dexscreener.com"
 
@@ -125,18 +127,19 @@ class DexScreenerClient:
         self.retries = retries
         self.min_interval = min_interval
         self._cache: dict[str, dict | None] = {}
+        self._cache_lock = threading.Lock()
         self._last_call = 0.0
         self.last_error: str | None = None
 
     def _throttle(self) -> None:
-        delta = time.monotonic() - self._last_call
-        if delta < self.min_interval:
-            time.sleep(self.min_interval - delta)
-        self._last_call = time.monotonic()
+        # Shared per-upstream limiter: parallel branches and
+        # sibling client instances cannot burst this provider.
+        shared_limiter("dexscreener", self.min_interval).wait()
 
     def _fetch(self, mint: str) -> dict | None:
-        if mint in self._cache:
-            return self._cache[mint]
+        with self._cache_lock:
+            if mint in self._cache:
+                return self._cache[mint]
         url = f"{DEXSCREENER_BASE}/latest/dex/tokens/{mint}"
         result: dict | None = None
         for attempt in range(self.retries):
@@ -161,7 +164,9 @@ class DexScreenerClient:
                     time.sleep(2 * (attempt + 1))
                     continue
                 break
-        self._cache[mint] = result
+        with self._cache_lock:
+            self._cache[mint] = result
+
         return result
 
     def search(self, query: str) -> list[dict] | None:

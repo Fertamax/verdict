@@ -35,12 +35,14 @@ from __future__ import annotations
 
 import json
 import http.client
+import threading
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 
 from .exchange_wallets import is_exchange_wallet
+from .rate_limit import shared_limiter
 
 RUGCHECK_BASE = "https://api.rugcheck.xyz/v1"
 USER_AGENT = "tailscout/0.1 (+https://github.com/Fertamax)"
@@ -652,14 +654,14 @@ class RugCheckClient:
         self.retries = retries
         self.min_interval = min_interval
         self._cache: dict[str, RugCheckData | None] = {}
+        self._cache_lock = threading.Lock()
         self._last_call = 0.0
         self.last_error: str | None = None
 
     def _throttle(self) -> None:
-        delta = time.monotonic() - self._last_call
-        if delta < self.min_interval:
-            time.sleep(self.min_interval - delta)
-        self._last_call = time.monotonic()
+        # Shared per-upstream limiter: parallel branches and
+        # sibling client instances cannot burst this provider.
+        shared_limiter("rugcheck", self.min_interval).wait()
 
     def fetch_report(self, mint: str) -> dict | None:
         """Raw /report JSON, or None on any failure (never fabricated)."""
@@ -689,9 +691,12 @@ class RugCheckClient:
 
     def get(self, mint: str) -> RugCheckData | None:
         """Parsed RugCheckData for a mint (cached), or None on failure."""
-        if mint in self._cache:
-            return self._cache[mint]
+        with self._cache_lock:
+            if mint in self._cache:
+                return self._cache[mint]
         report = self.fetch_report(mint)
         data = parse_report(report) if report is not None else None
-        self._cache[mint] = data
+        with self._cache_lock:
+            self._cache[mint] = data
+
         return data

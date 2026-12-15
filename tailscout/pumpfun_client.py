@@ -37,12 +37,14 @@ failures return None (stage "unknown") — never fabricated.
 """
 
 from __future__ import annotations
+from .rate_limit import shared_limiter
 
 import base64
 import http.client
 import hashlib
 import json
 import struct
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -284,14 +286,14 @@ class PumpFunClient:
         self.retries = retries
         self.min_interval = min_interval
         self._cache: dict[str, CurveData | None] = {}
+        self._cache_lock = threading.Lock()
         self._last_call = 0.0
         self.last_error: str | None = None
 
     def _throttle(self) -> None:
-        delta = time.monotonic() - self._last_call
-        if delta < self.min_interval:
-            time.sleep(self.min_interval - delta)
-        self._last_call = time.monotonic()
+        # Shared per-upstream limiter: parallel branches and
+        # sibling client instances cannot burst this provider.
+        shared_limiter("solana-rpc-public", self.min_interval).wait()
 
     def _get_account_info(self, address: str) -> dict | None:
         """RPC getAccountInfo `value`, or None on transport/RPC failure.
@@ -342,17 +344,22 @@ class PumpFunClient:
         Missing curve account -> CurveData with stage "not_pumpfun"
         (a real answer, not a failure). Invalid mint -> None.
         """
-        if mint in self._cache:
-            return self._cache[mint]
+        with self._cache_lock:
+            if mint in self._cache:
+                return self._cache[mint]
         try:
             curve = bonding_curve_address(mint)
         except ValueError as e:
             self.last_error = f"invalid mint: {e}"
-            self._cache[mint] = None
+            with self._cache_lock:
+                self._cache[mint] = None
+
             return None
         result = self._get_account_info(curve)
         if result is None:
-            self._cache[mint] = None
+            with self._cache_lock:
+                self._cache[mint] = None
+
             return None
         value = result.get("value")
         if value is None:
@@ -361,5 +368,7 @@ class PumpFunClient:
                              note="no BondingCurve account at derived PDA")
         else:
             data = parse_bonding_curve(mint, curve, value)
-        self._cache[mint] = data
+        with self._cache_lock:
+            self._cache[mint] = data
+
         return data

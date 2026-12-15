@@ -20,6 +20,7 @@ the API payload; the web UI and the memo truncate them for display.
 from __future__ import annotations
 
 import json
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -277,6 +278,7 @@ class HoldersClient:
         self.retries = retries
         self.min_interval = min_interval
         self._cache: dict[str, HoldersData | None] = {}
+        self._cache_lock = threading.Lock()
         self._last_call = 0.0
         self.last_error: str | None = None
 
@@ -329,12 +331,15 @@ class HoldersClient:
 
     def get(self, mint: str, rugcheck: RugCheckData | None = None) -> HoldersData | None:
         """Holders for a mint (cached), or None when every source failed."""
-        if mint in self._cache:
-            return self._cache[mint]
+        with self._cache_lock:
+            if mint in self._cache:
+                return self._cache[mint]
         data: HoldersData | None = None
         if rugcheck is not None and rugcheck.top_holders:
             data = from_rugcheck(rugcheck)
         if data is None:
             data = self._from_rpc(mint)
-        self._cache[mint] = data
+        with self._cache_lock:
+            self._cache[mint] = data
+
         return data

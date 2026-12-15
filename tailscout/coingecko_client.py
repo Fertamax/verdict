@@ -17,10 +17,12 @@ environment variables always win. The key is never hardcoded or logged.
 """
 
 from __future__ import annotations
+from .rate_limit import shared_limiter
 
 import json
 import http.client
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -126,6 +128,7 @@ class TailScoutClient:
         self.min_interval = min_interval
         self._last_call = 0.0
         self._categories_cache: dict[str, list[str] | None] = {}
+        self._cache_lock = threading.Lock()
         self.categories_error: str | None = None
 
     @property
@@ -133,10 +136,9 @@ class TailScoutClient:
         return bool(self.api_key)
 
     def _throttle(self) -> None:
-        delta = time.monotonic() - self._last_call
-        if delta < self.min_interval:
-            time.sleep(self.min_interval - delta)
-        self._last_call = time.monotonic()
+        # Shared per-upstream limiter: parallel branches and
+        # sibling client instances cannot burst this provider.
+        shared_limiter("geckoterminal-coingecko", self.min_interval).wait()
 
     def _cg(self, path: str) -> dict:
         if self.plan == "pro":
@@ -220,8 +222,9 @@ class TailScoutClient:
         can say the signal is absent instead of guessing.
         Cached per mint for the life of the client.
         """
-        if address in self._categories_cache:
-            return self._categories_cache[address]
+        with self._cache_lock:
+            if address in self._categories_cache:
+                return self._categories_cache[address]
         path = f"/coins/{platform}/contract/{address}"
         result: list[str] | None = None
         try:
@@ -241,5 +244,7 @@ class TailScoutClient:
                 ValueError, http.client.HTTPException) as e:
             self.categories_error = (
                 f"CoinGecko categories unavailable ({type(e).__name__})")
-        self._categories_cache[address] = result
+        with self._cache_lock:
+            self._categories_cache[address] = result
+
         return result

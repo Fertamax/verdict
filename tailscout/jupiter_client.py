@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import http.client
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -42,6 +43,7 @@ from dataclasses import dataclass
 
 from .exit_depth import USDC_MINT  # noqa: E402
 from .pumpfun_client import USER_AGENT  # noqa: E402
+from .rate_limit import shared_limiter
 
 JUPITER_BASE = "https://lite-api.jup.ag"
 
@@ -190,20 +192,21 @@ class JupiterClient:
         self.retries = retries
         self.min_interval = min_interval
         self._cache: dict[str, JupiterToken | None] = {}
+        self._cache_lock = threading.Lock()
         self._quote_cache: dict[str, dict | None] = {}
         self._symbol_cache: dict[str, list | None] = {}
         self._last_call = 0.0
         self.last_error: str | None = None
 
     def _throttle(self) -> None:
-        delta = time.monotonic() - self._last_call
-        if delta < self.min_interval:
-            time.sleep(self.min_interval - delta)
-        self._last_call = time.monotonic()
+        # Shared per-upstream limiter: parallel branches and
+        # sibling client instances cannot burst this provider.
+        shared_limiter("jupiter", self.min_interval).wait()
 
     def get(self, mint: str) -> JupiterToken | None:
-        if mint in self._cache:
-            return self._cache[mint]
+        with self._cache_lock:
+            if mint in self._cache:
+                return self._cache[mint]
         query = urllib.parse.quote(mint, safe="")
         url = f"{JUPITER_BASE}/tokens/v2/search?query={query}"
         result: JupiterToken | None = None
@@ -230,7 +233,9 @@ class JupiterClient:
                     time.sleep(2 * (attempt + 1))
                     continue
                 break
-        self._cache[mint] = result
+        with self._cache_lock:
+            self._cache[mint] = result
+
         return result
 
     def _get_json(self, url: str):
@@ -274,8 +279,9 @@ class JupiterClient:
         real transaction).
         """
         key = f"{mint}:{amount}"
-        if key in self._quote_cache:
-            return self._quote_cache[key]
+        with self._cache_lock:
+            if key in self._quote_cache:
+                return self._quote_cache[key]
         sol = "So11111111111111111111111111111111111111112"
         url = (f"{JUPITER_BASE}/swap/v1/quote?inputMint={mint}"
                f"&outputMint={sol}&amount={amount}&slippageBps=1000")
@@ -290,7 +296,9 @@ class JupiterClient:
                 and payload.get("errorCode") == "NO_ROUTES_FOUND":
             result = {"routable": False, "out_amount": None,
                       "error_code": "NO_ROUTES_FOUND"}
-        self._quote_cache[key] = result
+        with self._cache_lock:
+            self._quote_cache[key] = result
+
         return result
 
     def quote_sell_usdc(self, mint: str, amount: int) -> dict | None:
@@ -304,8 +312,9 @@ class JupiterClient:
         exists; it is NOT a simulated transfer.
         """
         key = f"usdc:{mint}:{amount}"
-        if key in self._quote_cache:
-            return self._quote_cache[key]
+        with self._cache_lock:
+            if key in self._quote_cache:
+                return self._quote_cache[key]
         url = (f"{JUPITER_BASE}/swap/v1/quote?inputMint={mint}"
                f"&outputMint={USDC_MINT}&amount={amount}&slippageBps=1000")
         status, payload = self._get_json(url)
@@ -326,7 +335,9 @@ class JupiterClient:
             result = {"routable": False, "out_amount": None,
                       "price_impact_pct": None,
                       "error_code": "NO_ROUTES_FOUND"}
-        self._quote_cache[key] = result
+        with self._cache_lock:
+            self._quote_cache[key] = result
+
         return result
 
     def search_symbol(self, symbol: str) -> list | None:
@@ -334,8 +345,9 @@ class JupiterClient:
 
         Returns [{"id", "symbol", "is_verified"}] or None on failure.
         """
-        if symbol in self._symbol_cache:
-            return self._symbol_cache[symbol]
+        with self._cache_lock:
+            if symbol in self._symbol_cache:
+                return self._symbol_cache[symbol]
         query = urllib.parse.quote(symbol, safe="")
         status, payload = self._get_json(
             f"{JUPITER_BASE}/tokens/v2/search?query={query}")
@@ -352,5 +364,7 @@ class JupiterClient:
                                     if isinstance(t.get("isVerified"), bool)
                                     else None),
                 })
-        self._symbol_cache[symbol] = result
+        with self._cache_lock:
+            self._symbol_cache[symbol] = result
+
         return result

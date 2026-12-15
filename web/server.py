@@ -11,6 +11,11 @@ Serves the single-page UI and wraps the existing 31-rule engine
                                   a Solana RPC fallback)
     GET /api/chart?mint=<addr> -> hourly OHLCV candles for the token's
                                   top pool (GeckoTerminal public API)
+    GET /api/readouts?mint=..  -> exit-depth and token-type readouts
+                                  for a checked mint. Readouts only,
+                                  never rule inputs, so they load
+                                  after the verdict instead of
+                                  holding it up
     GET /api/trending          -> scout trending pools, limit 5
     GET /api/history           -> recent checks from SQLite
     GET /api/watch             -> watchlist with last verdicts
@@ -310,8 +315,11 @@ def db_history(limit: int = 25) -> list[dict]:
         except json.JSONDecodeError:
             stored = {}
         tt = stored.get("token_type") if isinstance(stored, dict) else None
-        d["token_type"] = (tt.get("short") if isinstance(tt, dict)
-                           else None)
+        d["token_type"] = (
+            (tt.get("short")
+             or ("loading" if tt.get("status") == "loading"
+                 else None))
+            if isinstance(tt, dict) else None)
         out.append(d)
     return out
 
@@ -528,53 +536,123 @@ def _top_pool(pools: list[dict]) -> dict:
     return max(pools, key=reserve) if pools else {}
 
 
+def _run_parallel(tasks: dict) -> dict:
+    """Run independent upstream branches concurrently.
+
+    Bounded pool, results keyed by branch name. Every branch
+    still waits for its own per-upstream rate limiter inside
+    its client, so concurrency overlaps network latency without
+    bursting any provider. An exception in a branch propagates
+    exactly as it did on the serial path.
+    """
+    if len(tasks) <= 1:
+        return {name: fn() for name, fn in tasks.items()}
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=min(8, len(tasks)),
+            thread_name_prefix="verdict-branch") as pool:
+        futures = {name: pool.submit(fn)
+                   for name, fn in tasks.items()}
+        return {name: fut.result()
+                for name, fut in futures.items()}
+
+
+def _loading_readouts() -> tuple[dict, dict]:
+    """Placeholder readouts shown as loading, never as unknown.
+
+    Exit depth and token type are readouts only. They load
+    after the verdict through /api/readouts so their upstream
+    calls do not hold up the 31 rules. Until that call returns
+    the honest state is loading, not unknown and not a guess.
+    """
+    token_type = {
+        "status": "loading",
+        "label": None,
+        "short": None,
+        "note": "Token type is not a safety signal.",
+    }
+    exit_depth = {
+        "status": "loading",
+        "tiers": [],
+        "max_safe_exit_usd": None,
+        "note": ("Exit depth loads after the verdict. It is a "
+                 "readout only and never feeds the verdict."),
+        "source": "jupiter-swap-quote",
+    }
+    return token_type, exit_depth
+
+
 def evaluate_pool(pool: dict, addr: str) -> dict:
-    """Same per-token pipeline as tailscout.scout main loop."""
+    """Same per-token pipeline as tailscout.scout main loop.
+
+    Independent upstream branches run concurrently under their
+    per-upstream rate limiters. Dependent branches keep their
+    order: creator after RugCheck and Jupiter, launch after
+    creator, cluster after holders. All 31 rules still run and
+    the verdict is only computed when every rule input has
+    returned or failed honestly as unknown.
+    """
     attrs = pool.get("attributes") or {}
-    try:
-        info = _client.token_info(addr)
-        info_error = None
-    except ApiError as e:
-        info, info_error = {}, str(e)
-    rc_data = _rugcheck.get(addr)
-    curve_data = _pumpfun.get(addr)
-    mint_data = _mint_client.get(addr)
-    # Jupiter first: its launchpad slug tells the creator and
-    # launch clients whether non-pump.fun coverage applies.
-    jup_data = _jupiter.get(addr)
+
+    def fetch_info():
+        try:
+            return _client.token_info(addr), None
+        except ApiError as e:
+            return {}, str(e)
+
+    first = _run_parallel({
+        "info": fetch_info,
+        "rugcheck": lambda: _rugcheck.get(addr),
+        "curve": lambda: _pumpfun.get(addr),
+        "mint": lambda: _mint_client.get(addr),
+        "jupiter": lambda: _jupiter.get(addr),
+        "dexscreener": lambda: _dexscreener.get(
+            addr, attrs.get("address")),
+        "trades": lambda: _trades.get(attrs.get("address")),
+    })
+    info, info_error = first["info"]
+    rc_data = first["rugcheck"]
+    curve_data = first["curve"]
+    mint_data = first["mint"]
+    # Jupiter first among dependents: its launchpad slug tells
+    # the creator and launch clients whether non-pump.fun
+    # coverage applies.
+    jup_data = first["jupiter"]
+    ds_data = first["dexscreener"]
+    trades_data = first["trades"]
     launchpad_slug = jup_data.launchpad if jup_data is not None else None
-    creator_data = _creator_client.get(addr, rugcheck=rc_data,
-                                       launchpad=launchpad_slug)
-    launch_data = _launch_client.get(
-        addr, payload=_creator_client.launch_payload(addr),
-        launchpad=launchpad_slug)
     dex_id = _dex_id(pool)
-    ds_data = _dexscreener.get(addr, attrs.get("address"))
     decimals = info.get("decimals")
     amount = (10 ** int(decimals)
               if isinstance(decimals, (int, float))
               and not isinstance(decimals, bool)
               and 0 <= int(decimals) <= 18 else 1_000_000)
-    sell_quote = _jupiter.quote_sell(addr, amount)
-    # Exit-depth readout (NOT a rule): Jupiter quotes selling
-    # $500 / $2,500 / $10,000 into USDC. Quote failures read
-    # unknown and never touch the verdict.
-    try:
-        price_f = float(attrs.get("base_token_price_usd"))
-    except (TypeError, ValueError):
-        price_f = None
-    dec_int = (int(decimals) if isinstance(decimals, (int, float))
-               and not isinstance(decimals, bool) else None)
-    exit_depth = compute_exit_depth(
-        lambda amt: _jupiter.quote_sell_usdc(addr, amt),
-        price_f, dec_int)
-    ticker_matches = (_jupiter.search_symbol(str(info["symbol"]))
-                      if info.get("symbol") else None)
-    trades_data = _trades.get(attrs.get("address"))
-    locker_data = (_locker_client.get(rc_data.lockers)
-                   if rc_data is not None and rc_data.lockers else None)
-    holders_data = _holders_client.get(addr, rugcheck=rc_data)
-    cluster_data = _cluster_client.get(addr, holders=holders_data)
+    second = _run_parallel({
+        "creator": lambda: _creator_client.get(
+            addr, rugcheck=rc_data, launchpad=launchpad_slug),
+        "locker": lambda: (_locker_client.get(rc_data.lockers)
+                           if rc_data is not None
+                           and rc_data.lockers else None),
+        "holders": lambda: _holders_client.get(addr, rugcheck=rc_data),
+        "sell_quote": lambda: _jupiter.quote_sell(addr, amount),
+        # Ticker collision is a rule, so symbol search stays on
+        # the verdict path.
+        "ticker": lambda: (_jupiter.search_symbol(str(info["symbol"]))
+                           if info.get("symbol") else None),
+    })
+    creator_data = second["creator"]
+    locker_data = second["locker"]
+    holders_data = second["holders"]
+    sell_quote = second["sell_quote"]
+    ticker_matches = second["ticker"]
+    third = _run_parallel({
+        "launch": lambda: _launch_client.get(
+            addr, payload=_creator_client.launch_payload(addr),
+            launchpad=launchpad_slug),
+        "cluster": lambda: _cluster_client.get(
+            addr, holders=holders_data),
+    })
+    launch_data = third["launch"]
+    cluster_data = third["cluster"]
     verdict = evaluate(
         attrs, info, rugcheck=rc_data, mint=mint_data,
         curve_stage=(curve_data.stage if curve_data is not None else None),
@@ -583,14 +661,24 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
         locker=locker_data, sell_quote=sell_quote,
         ticker_matches=ticker_matches, cluster=cluster_data)
     entry = verdict.to_dict()
-    # Token-type classification runs AFTER the verdict and never
-    # feeds it (hard rule, token-type-research-2026-12-05.md).
-    entry["token_type"] = classify_entry_inputs(
-        info=info, jupiter=jup_data,
-        cg_categories=_client.coin_categories(addr),
-        pool_created_at=attrs.get("pool_created_at"))
-    # Exit-depth readout: display only, never a rule input.
-    entry["exit_depth"] = exit_depth
+    # Token-type classification and exit depth run AFTER the
+    # verdict, through /api/readouts, and never feed it (hard
+    # rule, token-type-research-2026-12-05.md). The inputs the
+    # readout endpoint needs are stored on the entry so the
+    # classification is identical to the old inline one.
+    dec_int = (int(decimals) if isinstance(decimals, (int, float))
+               and not isinstance(decimals, bool)
+               and 0 <= int(decimals) <= 18 else None)
+    holders_block = info.get("holders")
+    entry["readout_inputs"] = {
+        "decimals": dec_int,
+        "description": info.get("description"),
+        "websites": info.get("websites"),
+        "holders_count": (holders_block.get("count")
+                          if isinstance(holders_block, dict)
+                          else None),
+    }
+    entry["token_type"], entry["exit_depth"] = _loading_readouts()
     entry["token"] = addr
     backend = "coingecko" if _client.use_coingecko else "geckoterminal"
     entry.update({
@@ -705,6 +793,83 @@ def evaluate_pool(pool: dict, addr: str) -> dict:
     return entry
 
 
+def _latest_entry(mint: str) -> tuple[int, dict] | None:
+    """Most recent stored entry for a mint, any age, with row id."""
+    with _db_lock, sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute(
+            "SELECT id, entry_json FROM checks WHERE mint = ? "
+            "AND source != 'seed' "
+            "ORDER BY checked_at DESC, id DESC LIMIT 1",
+            (mint,)).fetchone()
+    if row is None:
+        return None
+    try:
+        entry = json.loads(row[1] or "{}")
+    except json.JSONDecodeError:
+        return None
+    return row[0], entry if isinstance(entry, dict) else {}
+
+
+def readouts(mint: str) -> dict | None:
+    """Exit-depth and token-type readouts for a checked mint.
+
+    Both are display only and never feed the verdict, so they
+    load after it. Exit quotes and the CoinGecko category call
+    run concurrently under their rate limiters. Completed
+    readouts are written back into the stored entry so a cached
+    repeat check shows them at once. The memo and its proof
+    hash are not touched. Returns None when the mint has no
+    stored check to attach readouts to.
+    """
+    latest = _latest_entry(mint)
+    if latest is None:
+        return None
+    row_id, entry = latest
+    token_type = entry.get("token_type") or {}
+    exit_depth = entry.get("exit_depth") or {}
+    if (token_type.get("label")
+            and exit_depth.get("status") in ("known", "unknown")):
+        return {"mint": mint, "token_type": token_type,
+                "exit_depth": exit_depth,
+                "attribution": ATTRIBUTION}
+    inputs = entry.get("readout_inputs") or {}
+    try:
+        price_f = float(entry.get("price_usd"))
+    except (TypeError, ValueError):
+        price_f = None
+    dec = inputs.get("decimals")
+    dec_int = dec if isinstance(dec, int) and not isinstance(
+        dec, bool) else None
+
+    def fetch_exit():
+        return compute_exit_depth(
+            lambda amt: _jupiter.quote_sell_usdc(mint, amt),
+            price_f, dec_int)
+
+    def fetch_type():
+        info = {
+            "description": inputs.get("description"),
+            "websites": inputs.get("websites"),
+            "holders": {"count": inputs.get("holders_count")},
+        }
+        return classify_entry_inputs(
+            info=info, jupiter=entry.get("jupiter"),
+            cg_categories=_client.coin_categories(mint),
+            pool_created_at=entry.get("pool_created_at"))
+
+    got = _run_parallel({"exit_depth": fetch_exit,
+                         "token_type": fetch_type})
+    entry["exit_depth"] = got["exit_depth"]
+    entry["token_type"] = got["token_type"]
+    with _db_lock, sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            "UPDATE checks SET entry_json = ? WHERE id = ?",
+            (json.dumps(entry), row_id))
+    return {"mint": mint, "token_type": got["token_type"],
+            "exit_depth": got["exit_depth"],
+            "attribution": ATTRIBUTION}
+
+
 def resolve_symbol(symbol: str) -> tuple[str | None, str | None]:
     """Resolve a ticker symbol (BONK, WIF) to a Solana mint address.
 
@@ -759,9 +924,8 @@ def _degraded_entry(mint: str, upstream_error: str) -> dict:
     entry = evaluate({}, {}).to_dict()
     entry["token"] = mint
     entry["symbol"] = None
-    entry["token_type"] = classify_entry_inputs(
-        info={}, jupiter=None, cg_categories=None,
-        pool_created_at=None)
+    entry["token_type"], entry["exit_depth"] = _loading_readouts()
+    entry["readout_inputs"] = {"decimals": None}
     entry["sources"] = {}
     entry["upstream_error"] = (
         "Live check unavailable (" + upstream_error + "); "
@@ -894,7 +1058,10 @@ def _compare_summary(result: dict, mint: str, raw: str,
         "symbol": result.get("symbol") or entry.get("symbol"),
         "verdict": result.get("verdict"),
         "counts": result.get("counts"),
-        "token_type": tt.get("label"),
+        "token_type": (tt.get("label")
+                       or ("loading"
+                           if tt.get("status") == "loading"
+                           else None)),
         "worst_critical": crit[0] if crit else None,
         "critical_fails": crit,
         "cached": result.get("cached", False),
@@ -1443,6 +1610,21 @@ class Handler(BaseHTTPRequestHandler):
                                  "base58 Solana address (32-44 chars)"})
                     return
                 self._json(200, chart(mint))
+            elif route == "/api/readouts":
+                mint = (qs.get("mint") or [""])[0].strip()
+                if not MINT_RE.match(mint):
+                    self._json(400, {
+                        "error": "invalid mint address: expected a "
+                                 "base58 Solana address (32-44 chars)"})
+                    return
+                payload = readouts(mint)
+                if payload is None:
+                    self._json(404, {
+                        "error": "no stored check for this mint yet: "
+                                 "run a check first, readouts load "
+                                 "after the verdict"})
+                    return
+                self._json(200, payload)
             elif route == "/api/compare":
                 raw = (qs.get("tokens") or [""])[0]
                 try:

@@ -131,6 +131,31 @@
     text-transform: uppercase; color: var(--muted);
   }
   .hero-stats b { color: var(--mint); font-weight: 600; }
+  .hero-proof {
+    display: block; margin-top: 24px; padding: 22px 24px;
+    background: rgba(20,241,149,.06);
+    border: 1px solid rgba(20,241,149,.55); border-radius: 16px;
+    text-decoration: none; max-width: 560px;
+  }
+  .hero-proof:hover { border-color: var(--mint); }
+  .hero-proof-num {
+    font-family: var(--grotesk); font-weight: 800;
+    font-size: clamp(64px, 14vw, 112px); line-height: .95;
+    letter-spacing: var(--ls-tight); color: var(--mint);
+  }
+  .hero-proof-title {
+    font-family: var(--grotesk); font-weight: 700;
+    font-size: clamp(22px, 5vw, 30px); color: var(--text);
+    margin-top: 6px;
+  }
+  .hero-proof-note { color: var(--muted); font-size: 15px; line-height: 1.55; margin-top: 8px; }
+  .hero-proof-facts {
+    display: flex; gap: 10px 22px; flex-wrap: wrap; margin-top: 18px;
+    font-family: var(--mono); font-size: var(--fs-label);
+    letter-spacing: var(--ls-label); text-transform: uppercase;
+    color: var(--muted);
+  }
+  .hero-proof-facts b { color: var(--text); font-weight: 600; }
   .hero-stats span { white-space: nowrap; }
 
   /* Judge-terminal showcase strip (static proof, above the check) */
@@ -473,7 +498,7 @@
             <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/backtest-2026-12-05.md" target="_blank" rel="noopener"><b>10/10</b> known rugs caught</a>
             <a class="showcase-stat" href="#about"><b>0</b> invented figures</a>
             <a class="showcase-stat" href="#check"><b>1 tap</b> audit card copy</a>
-            <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/test-report-2026-12-05.md" target="_blank" rel="noopener"><b>578</b> automated tests</a>
+            <a class="showcase-stat" href="https://github.com/Fertamax/verdict/blob/main/test-report-2026-12-05.md" target="_blank" rel="noopener"><b>592</b> automated tests</a>
             <span class="showcase-presets"><span class="small muted">Try a pass, a warn, a fail:</span>
               <button class="chip" type="button" data-mint="9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump">Fartcoin</button>
               <button class="chip" type="button" data-mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK</button>
@@ -484,7 +509,17 @@
             <div class="hero-copy">
               <div class="kicker">Solana token due diligence</div>
               <h1>Every token gets a verdict.</h1>
-              <p class="lead">Paste a Solana token address. Verdict runs 31 fixed, published risk rules against live onchain data and shows every figure with its source. Missing data stays unknown. Nothing is invented.</p>
+              <a class="hero-proof" href="https://github.com/Fertamax/verdict/blob/main/backtest-2026-12-05.md" target="_blank" rel="noopener" aria-label="Backtest: 10 of 10 known rugs FAIL. Read the public backtest.">
+                <span class="hero-proof-num">10/10</span>
+                <span class="hero-proof-title" style="display:block;">known rugs FAIL</span>
+                <span class="hero-proof-note" style="display:block;">First version failed BONK too. Calibration fixed it. Backtest is public.</span>
+                <span class="hero-proof-facts">
+                  <span><b>31</b> fixed rules</span>
+                  <span><b>0</b> invented figures</span>
+                  <span><b>592</b> automated tests</span>
+                </span>
+              </a>
+              <p class="lead" style="margin-top:22px;">Paste a Solana token address. Verdict runs 31 fixed, published risk rules against live onchain data and shows every figure with its source. Missing data stays unknown. Nothing is invented.</p>
               <div class="hero-stats" aria-label="Verdict at a glance">
                 <span><b>31</b> fixed rules</span>
                 <span><b>5</b> data sources</span>
@@ -966,6 +1001,71 @@ function countUpFigures() {
     requestAnimationFrame(step);
   });
 }
+
+/* Readout boxes: exit depth and token type load after the
+   verdict. While loading they say loading, never unknown. */
+function loadingBoxHtml(title, note) {
+  return "<div class='type-box'><div class='type-head'><span class='type-title'>" + esc(title) + "</span>" +
+    "<span class='holders-note'>" + esc(note) + "</span></div>" +
+    "<p class='type-reason'>Loading. This readout loads after the verdict and never changes it.</p></div>";
+}
+function typeBoxHtml(tt) {
+  if (!tt || !tt.label) return "";
+  const sigItems = (tt.signals || []).map((x) =>
+    "<li>" + esc(x.signal) +
+    (typeof x.points === "number" && x.points ? " <span class='pts'>(+" + x.points + ")</span>" : "") +
+    " <span class='src'>[" + esc(x.source || "unknown source") + "]</span></li>"
+  ).join("");
+  return "<div class='type-box'><div class='type-head'><span class='type-title'>Token type</span>" +
+    "<span class='holders-note'>context only, never part of the verdict</span></div>" +
+    "<div class='type-label'>" + esc(tt.label) + "</div>" +
+    (tt.reason ? "<p class='type-reason'>" + esc(tt.reason) + "</p>" : "") +
+    (sigItems ? "<ul class='type-signals'>" + sigItems + "</ul>"
+              : "<p class='type-reason'>No type signals fired from the fetched sources.</p>") +
+    "<p class='type-note'>" + esc(tt.note || "Token type is not a safety signal.") +
+    (tt.explainer ? " " + esc(tt.explainer) : "") + "</p></div>";
+}
+function exitBoxHtml(ed, citations) {
+  if (!ed || !Array.isArray(ed.tiers) || !ed.tiers.length) return "";
+  const tierRows = ed.tiers.map((t) =>
+    "<tr><td class='mono'>$" + esc(Number(t.usd).toLocaleString("en-US")) + "</td>" +
+    "<td>" + esc(t.out_usd == null ? "unknown" : "$" + Number(t.out_usd).toLocaleString("en-US", { maximumFractionDigits: 2 })) + "</td>" +
+    "<td>" + esc(t.price_impact_pct == null ? "unknown" : Number(t.price_impact_pct).toFixed(2) + "%") + "</td></tr>"
+  ).join("");
+  const safeTxt = (typeof ed.max_safe_exit_usd === "number")
+    ? "Largest quoted sell with price impact at or under 5%: $" + ed.max_safe_exit_usd.toLocaleString("en-US") + "."
+    : "No quoted tier stayed at or under 5% price impact, or no quote returned.";
+  return "<div class='type-box'><div class='type-head'><span class='type-title'>Exit depth</span>" +
+    "<span class='holders-note'>readout only, never part of the verdict</span></div>" +
+    "<table class='holders-table'><thead><tr><th>Sell size</th><th>Expected back (USDC)</th><th>Price impact</th></tr></thead><tbody>" + tierRows + "</tbody></table>" +
+    "<p class='holders-conc'>" + esc(safeTxt) + "</p>" +
+    "<p class='type-note'>" + esc(ed.note || "") + " Source: " + citeLink("Jupiter (swap quote)", (citations || {}).exit_depth) + ".</p></div>";
+}
+async function loadReadouts(mint, data) {
+  const e = (data && data.entry) || {};
+  const needExit = e.exit_depth && e.exit_depth.status === "loading";
+  const needType = e.token_type && e.token_type.status === "loading";
+  if (!needExit && !needType) return;
+  try {
+    const res = await fetch("/api/readouts?mint=" + encodeURIComponent(mint));
+    const payload = await res.json();
+    if (!res.ok || payload.error) throw new Error(payload.error || ("HTTP " + res.status));
+    const exitSlot = $("readoutExit");
+    if (exitSlot && payload.exit_depth) {
+      exitSlot.innerHTML = exitBoxHtml(payload.exit_depth, data.citations || {});
+    }
+    const typeSlot = $("readoutType");
+    if (typeSlot && payload.token_type) {
+      typeSlot.innerHTML = typeBoxHtml(payload.token_type);
+    }
+  } catch (err) {
+    const exitSlot = $("readoutExit");
+    if (exitSlot) exitSlot.innerHTML = "<div class='type-box'><div class='type-head'><span class='type-title'>Exit depth</span></div><p class='type-reason'>Exit depth unknown: the readout request failed (" + esc(err.message) + "). The verdict above is unaffected.</p></div>";
+    const typeSlot = $("readoutType");
+    if (typeSlot) typeSlot.innerHTML = "<div class='type-box'><div class='type-head'><span class='type-title'>Token type</span></div><p class='type-reason'>Token type unknown: the readout request failed (" + esc(err.message) + "). Token type is not a safety signal.</p></div>";
+  }
+}
+
 function renderVerdict(data) {
   const e = data.entry || {};
   const rc = e.rugcheck || {};
@@ -1069,42 +1169,13 @@ function renderVerdict(data) {
   }
 
   const tt = e.token_type || null;
-  let typeHtml = "";
-  if (tt && tt.label) {
-    const sigItems = (tt.signals || []).map((s) =>
-      "<li>" + esc(s.signal) +
-      (typeof s.points === "number" && s.points ? " <span class='pts'>(+" + s.points + ")</span>" : "") +
-      " <span class='src'>[" + esc(s.source || "unknown source") + "]</span></li>"
-    ).join("");
-    typeHtml =
-      "<div class='type-box'><div class='type-head'><span class='type-title'>Token type</span>" +
-      "<span class='holders-note'>context only, never part of the verdict</span></div>" +
-      "<div class='type-label'>" + esc(tt.label) + "</div>" +
-      (tt.reason ? "<p class='type-reason'>" + esc(tt.reason) + "</p>" : "") +
-      (sigItems ? "<ul class='type-signals'>" + sigItems + "</ul>"
-                : "<p class='type-reason'>No type signals fired from the fetched sources.</p>") +
-      "<p class='type-note'>" + esc(tt.note || "Token type is not a safety signal.") +
-      (tt.explainer ? " " + esc(tt.explainer) : "") + "</p></div>";
-  }
-
+  const typeHtml = (tt && tt.status === "loading")
+    ? "<div id='readoutType'>" + loadingBoxHtml("Token type", "context only, never part of the verdict") + "</div>"
+    : typeBoxHtml(tt);
   const ed = e.exit_depth || null;
-  let exitHtml = "";
-  if (ed && Array.isArray(ed.tiers) && ed.tiers.length) {
-    const tierRows = ed.tiers.map((t) =>
-      "<tr><td class='mono'>$" + esc(Number(t.usd).toLocaleString("en-US")) + "</td>" +
-      "<td>" + esc(t.out_usd == null ? "unknown" : "$" + Number(t.out_usd).toLocaleString("en-US", { maximumFractionDigits: 2 })) + "</td>" +
-      "<td>" + esc(t.price_impact_pct == null ? "unknown" : Number(t.price_impact_pct).toFixed(2) + "%") + "</td></tr>"
-    ).join("");
-    const safeTxt = (typeof ed.max_safe_exit_usd === "number")
-      ? "Largest quoted sell with price impact at or under 5%: $" + ed.max_safe_exit_usd.toLocaleString("en-US") + "."
-      : "No quoted tier stayed at or under 5% price impact, or no quote returned.";
-    exitHtml =
-      "<div class='type-box'><div class='type-head'><span class='type-title'>Exit depth</span>" +
-      "<span class='holders-note'>readout only, never part of the verdict</span></div>" +
-      "<table class='holders-table'><thead><tr><th>Sell size</th><th>Expected back (USDC)</th><th>Price impact</th></tr></thead><tbody>" + tierRows + "</tbody></table>" +
-      "<p class='holders-conc'>" + esc(safeTxt) + "</p>" +
-      "<p class='type-note'>" + esc(ed.note || "") + " Source: " + citeLink("Jupiter (swap quote)", citations.exit_depth) + ".</p></div>";
-  }
+  const exitHtml = (ed && ed.status === "loading")
+    ? "<div id='readoutExit'>" + loadingBoxHtml("Exit depth", "readout only, never part of the verdict") + "</div>"
+    : exitBoxHtml(ed, citations);
 
   const ac = data.audit_card || null;
   let auditHtml = "";
@@ -1268,6 +1339,7 @@ async function runCheck(mint) {
     if (!res.ok || data.error) throw new Error(data.error || ("HTTP " + res.status));
     renderVerdict(data);
     loadChart(mint);
+    loadReadouts(mint, data);
     status.textContent = data.cached
       ? "Served from the local check history (under 15 minutes old)."
       : "Live check complete and stored in history.";

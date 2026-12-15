@@ -11,7 +11,7 @@ figure in a memo is linked to the data behind it. Verdict does not
 trade and does not move funds.
 
 Status: working end to end. CLI scout, per-token memos, daily
-brief, and a web app all run on the same 31-rule engine, with 578
+brief, and a web app all run on the same 31-rule engine, with 592
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 16 Dec 2026 06:59 WIB).
 Not submitted yet.
@@ -495,6 +495,19 @@ python3 web/server.py        # or: ./web/run.sh
   Startup never blocks, and the evaluation semaphore and client
   throttles still bound upstream load. `WARMUP_TOKENS=0`
   disables it; a comma list of mints overrides the defaults.
+- Hero proof card: the Check panel opens with the backtest
+  result at full size, 10/10 known rugs FAIL, with the honest
+  line that the first version failed BONK too and calibration
+  fixed it. The card links to the public backtest. No new
+  claim, the same figures the showcase strip already carried.
+- Faster scans, same depth: independent upstream branches of a
+  check run concurrently under shared per-upstream rate
+  limiters, the six wallet-cluster reads run at most three at
+  once, and Helius spacing is 0.25 seconds against 1 second
+  for the public RPC. Exit depth and token type are readouts,
+  never rule inputs, so they load after the verdict through
+  GET /api/readouts and show loading until they arrive, never
+  unknown. All 31 rules still run before any verdict shows.
 - Showcase strip: the Check panel opens with a static strip
   (31 fixed rules, 10/10 known rugs caught, 0 invented
   figures, automated test count, with links to the rules,
@@ -793,7 +806,7 @@ financial advice.
 
 ## Testing
 
-578 automated tests pass (`python3 -m unittest discover -s tests`),
+592 automated tests pass (`python3 -m unittest discover -s tests`),
 including `tests/test_a2_calibration.py` for the A2 aggregation,
 gates, demotions, and holder cohort split,
 `tests/test_unknown_explanations.py` for the detailed unknown
@@ -811,7 +824,9 @@ degradation guard, symbol search, and the MCP server, and
 `tests/test_compare_exit_showcase.py` for compare mode, the
 exit-depth readout, and the showcase strip, and
 `tests/test_audit_card.py` for the compact audit card and its
-Telegram copy summary.
+Telegram copy summary, and `tests/test_hero_speedup.py` for
+the hero proof card, shared rate limiting, bounded cluster
+parallelism, and deferred readouts.
 A formal whitebox and blackbox test report from 2026-12-05, with
 per-case expected versus actual results against the live site,
 is in [test-report-2026-12-05.md](test-report-2026-12-05.md)
