@@ -4,6 +4,10 @@
 
 **Every token gets a verdict.**
 
+10 of 10 known rugs FAIL in backtesting, after calibration on 70
+tokens. There is no single 0 to 100 score to trust. Each rule
+shows its figure and links to its source.
+
 Verdict (working name during research: TailScout) screens new and
 trending Solana liquidity pools against fixed, published risk rules
 and writes a short due-diligence memo per surviving token. Every
@@ -14,7 +18,7 @@ Status: working end to end. CLI scout, per-token memos, daily
 brief, and a web app all run on the same 31-rule engine, with 592
 tests passing. Built for the Superteam Earn "Long Tail: AI Agents
 with CoinGecko Data" track (deadline 16 Dec 2026 06:59 WIB).
-Not submitted yet.
+Submitted, live at https://verdict-watch.pages.dev
 
 ## Screenshots
 
